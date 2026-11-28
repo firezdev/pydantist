@@ -2,6 +2,7 @@ from functools import cache
 from typing import Any, Self, get_type_hints
 
 from pydantist import _native
+from pydantist.exceptions import MissingFieldError
 from pydantist.format import format_value
 
 
@@ -22,6 +23,8 @@ class DantistModel:
         instance = cls.__new__(cls)
 
         for attribute, type in instance._type_hints().items():
+            if attribute not in data:
+                raise MissingFieldError(attribute)
             setattr(instance, attribute, format_value(data[attribute], type))
 
         return instance

@@ -5,7 +5,7 @@ from sys import intern
 from types import NoneType, UnionType
 from typing import Any, ClassVar, Union, get_args, get_origin
 
-from pydantist.exceptions import MISSING, UnparseableError
+from pydantist.exceptions import MissingFieldError, UnparseableError
 from pydantist.format import _registry, format_value
 
 rs: Any = None
@@ -16,7 +16,7 @@ if not environ.get("PYDANTIST_NO_RUST"):
         pass
     else:
         # Spec format this module produces; an older or newer core is ignored
-        if rs.SCHEMA_VERSION != 1:
+        if rs.SCHEMA_VERSION != 2:
             rs = None
 
 AVAILABLE = rs is not None
@@ -44,13 +44,18 @@ def _native_ok(dst: type) -> bool:
     return _rules_for(dst) == _builtin_rules.get(dst)
 
 
+def _invalid_value(value: Any, type_name: str) -> ValueError:
+    # Converter exists, but the value is wrong: same kind of error as pure-Python converters
+    return ValueError(f"Invalid {type_name} value: {value!r}")
+
+
 def init(model_base: type) -> None:
     """Called once after built-in converters are registered."""
     global _model_base
     _model_base = model_base
     for dst in _NATIVE:
         _builtin_rules[dst] = _rules_for(dst)
-    rs.setup(UnparseableError, loads, resolve, MISSING)
+    rs.setup(UnparseableError, _invalid_value, MissingFieldError, loads, resolve)
 
 
 def _name(tp: Any) -> str:
