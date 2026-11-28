@@ -1,4 +1,5 @@
 from functools import cache
+from json import loads
 from typing import Any, Self, get_type_hints
 
 from pydantist import _native
@@ -28,6 +29,13 @@ class DantistModel:
             setattr(instance, attribute, format_value(data[attribute], type))
 
         return instance
+
+    @classmethod
+    def from_json(cls, data: str | bytes) -> Self:
+        if _native.AVAILABLE:
+            # Parsed and validated in Rust, without building Python dicts first
+            return _native.resolve(cls).validate_json(data)
+        return cls.from_dict(loads(data))
 
 
 def register_model_converters():

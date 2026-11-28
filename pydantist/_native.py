@@ -16,7 +16,7 @@ if not environ.get("PYDANTIST_NO_RUST"):
         pass
     else:
         # Spec format this module produces; an older or newer core is ignored
-        if rs.SCHEMA_VERSION != 2:
+        if rs.SCHEMA_VERSION != 3:
             rs = None
 
 AVAILABLE = rs is not None
@@ -62,18 +62,24 @@ def _name(tp: Any) -> str:
     return tp.__name__ if isinstance(tp, type) else str(tp)
 
 
+def _python(tp: Any) -> Any:
+    return lambda v: format_value(v, tp)
+
+
 def _spec(tp: Any) -> tuple:
+    # Built-in kinds get a fallback: the core calls it only for value types it has
+    # no rule for (e.g. Enum -> str), so every registered converter still applies
     if tp is Any:
         return (rs.K_ANY, "Any")
     if tp in _SCALARS and _native_ok(tp):
-        return (getattr(rs, _SCALARS[tp]), _name(tp))
+        return (getattr(rs, _SCALARS[tp]), _name(tp), _python(tp))
 
     origin, args = get_origin(tp), get_args(tp)
     if (tp is list or origin is list) and _native_ok(list):
-        return (rs.K_LIST, _name(tp), _spec(args[0] if args else Any))
+        return (rs.K_LIST, _name(tp), _spec(args[0] if args else Any), _python(tp))
     if (tp is dict or origin is dict) and _native_ok(dict):
         key, value = args if args else (Any, Any)
-        return (rs.K_DICT, _name(tp), _spec(key), _spec(value))
+        return (rs.K_DICT, _name(tp), _spec(key), _spec(value), _python(tp))
     if origin is Union or origin is UnionType:
         exact = tuple(a for a in args if a in _SCALARS)
         return (rs.K_UNION, _name(tp), tuple(_spec(a) for a in args), exact)
@@ -85,7 +91,7 @@ def _spec(tp: Any) -> tuple:
         rs.K_PYFUNC,
         _name(tp),
         tp if isinstance(tp, type) else None,
-        lambda v: format_value(v, tp)
+        _python(tp)
     )
 
 
