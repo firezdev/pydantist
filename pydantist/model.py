@@ -1,10 +1,17 @@
 from functools import cache
-from typing import Self, get_type_hints
+from typing import Any, Self, get_type_hints
 
+from pydantist import _native
 from pydantist.format import format_value
 
 
 class DantistModel:
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        # own from_dict per model: rust backend replaces it with the compiled validator, and a subclass must not inherit its parent's one
+        if _native.AVAILABLE and "from_dict" not in cls.__dict__:
+            type.__setattr__(cls, "from_dict", classmethod(_native.lazy_from_dict))
+
     @classmethod
     @cache
     def _type_hints(cls) -> dict:
