@@ -134,3 +134,5 @@ def register_builtin_converters():
 
     register(Enum, object, lambda x, dst: format_value(x.value, dst))
     allow_inherit(Enum)
+
+    allow_inherit(object)
