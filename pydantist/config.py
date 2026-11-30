@@ -1,0 +1,37 @@
+from dataclasses import dataclass, fields, replace
+from typing import Annotated, Any, Self
+
+
+@dataclass(frozen=True, kw_only=True)
+class Config:
+    forbid_extra: bool | None = None
+    strict: bool | None = None
+
+    # https://stackoverflow.com/a/77690186/30749485
+    def __or__(self, other: Self) -> Self:
+        return replace(
+            self,
+            **{
+                f.name: v
+                for f in fields(other)
+                if (v := getattr(other, f.name)) is not None
+            }
+        )
+
+
+@dataclass(frozen=True)
+class FieldConfig:
+    alias: str | None = None
+
+
+@dataclass(frozen=True)
+class Field:
+    name: str
+    key: str
+    type: Any
+    config: Config
+
+
+DEFAULT_CONFIG = Config(forbid_extra=False, strict=False)
+
+A = Annotated

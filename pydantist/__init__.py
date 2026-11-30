@@ -1,4 +1,6 @@
 from pydantist import _native
+from pydantist.config import A, Config
+from pydantist.config import FieldConfig as Field
 from pydantist.converters import register_builtin_converters
 from pydantist.exceptions import MissingFieldError, UnparseableError
 from pydantist.format import register as register_converter
@@ -10,7 +12,10 @@ if _native.AVAILABLE:
     _native.init(DantistModel)
 
 __all__ = [
+    "A",
+    "Config",
     "DantistModel",
+    "Field",
     "MissingFieldError",
     "UnparseableError",
     "register_converter"

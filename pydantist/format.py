@@ -3,7 +3,8 @@ from inspect import signature
 from types import UnionType
 from typing import Any, Callable, TypeVar, Union, cast, get_args, get_origin
 
-from pydantist.exceptions import UnparseableError
+from pydantist.config import DEFAULT_CONFIG, Config
+from pydantist.exceptions import StrictError, UnparseableError
 
 Converter = Callable[[Any, type], Any]
 _registry: dict[type, dict[type, Converter]] = {}
@@ -51,7 +52,7 @@ def _find(src: type, dst: type) -> Converter | None:
 T = TypeVar("T")
 
 
-def format_value(v: Any, dst: type[T]) -> T:
+def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
     """
     Convert v to dst type.
 
@@ -84,6 +85,9 @@ def format_value(v: Any, dst: type[T]) -> T:
 
     if converter := _registry.get(src, {}).get(dst):
         return converter(v, full_dst)
+
+    if config.strict:
+        raise StrictError(src, full_dst)
 
     if converter := _find(src, dst):
         return converter(v, full_dst)
