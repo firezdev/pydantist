@@ -40,3 +40,5 @@ class DantistModel:
 
 def register_model_converters():
     register(dict, DantistModel, lambda x, dst: dst.from_dict(x), subclasses=True)
+    register(str, DantistModel, lambda x, dst: dst.from_json(x), subclasses=True)
+    register(bytes, DantistModel, lambda x, dst: dst.from_json(x), subclasses=True)
