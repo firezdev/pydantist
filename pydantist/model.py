@@ -4,7 +4,7 @@ from typing import Any, Self, get_type_hints
 
 from pydantist import _native
 from pydantist.exceptions import MissingFieldError
-from pydantist.format import format_value, register
+from pydantist.format import allow_inherit, format_value, register
 
 
 class DantistModel:
@@ -39,6 +39,7 @@ class DantistModel:
 
 
 def register_model_converters():
-    register(dict, DantistModel, lambda x, dst: dst.from_dict(x), subclasses=True)
-    register(str, DantistModel, lambda x, dst: dst.from_json(x), subclasses=True)
-    register(bytes, DantistModel, lambda x, dst: dst.from_json(x), subclasses=True)
+    register(dict, DantistModel, lambda x, dst: dst.from_dict(x))
+    register(str, DantistModel, lambda x, dst: dst.from_json(x))
+    register(bytes, DantistModel, lambda x, dst: dst.from_json(x))
+    allow_inherit(DantistModel)

@@ -1,22 +1,16 @@
-from functools import wraps
+from functools import cache, wraps
 from inspect import signature
 from types import UnionType
 from typing import Any, Callable, TypeVar, Union, cast, get_args, get_origin
 
 from pydantist.exceptions import UnparseableError
 
-#               from       to    converter val  from   out
-_registry: dict[type, dict[type, Callable[[Any, type], Any]]] = {}
-_subclass_allowed: set[tuple[type, type]] = set()
+Converter = Callable[[Any, type], Any]
+_registry: dict[type, dict[type, Converter]] = {}
+_inheritable: set[type] = set()
 
 
-def register(
-    src: type,
-    dst: type,
-    fn: Callable[[Any], Any] | Callable[[Any, type], Any],
-    *,
-    subclasses: bool = False
-) -> None:
+def register(src: type, dst: type, fn: Callable[[Any], Any] | Converter) -> None:
     try:
         signature(fn).bind(None, None)
 
@@ -28,13 +22,30 @@ def register(
             return fn(value)
 
     else:
-        _fn = cast(Callable[[Any, type], Any], fn)
+        _fn = cast(Converter, fn)
 
     _registry.setdefault(src, {})[dst] = _fn
-    if subclasses:
-        _subclass_allowed.add((src, dst))
-    else:
-        _subclass_allowed.discard((src, dst))
+    _find.cache_clear()
+
+
+def allow_inherit(typ: type):
+    _inheritable.add(typ)
+    _find.cache_clear()
+
+
+@cache
+def _find(src: type, dst: type) -> Converter | None:
+    """
+    Find nearest converter that converts src to dst (or their parent classes).
+    Parent class must allow inheriting.
+    """
+    for s in src.__mro__:
+        # find converters for nearest src's mro
+        if (s is src or s in _inheritable) and (converters := _registry.get(s)):
+            for d in dst.__mro__:
+                # find converters for nearest dst's mro (from converters that converts type of src)
+                if (d is dst or d in _inheritable) and (converter := converters.get(d)):
+                    return converter
 
 
 T = TypeVar("T")
@@ -48,7 +59,7 @@ def format_value(v: Any, dst: type[T]) -> T:
 
     Converter search order:
         1. By exact pair.
-        2. By nearest pair of MRO of src and dst. Converter must be registered with subclasses=True.
+        2. By nearest pair of src and dst parents. Parent class must be allowed with allow_inherit()
     """
     src = type(v)
 
@@ -74,15 +85,7 @@ def format_value(v: Any, dst: type[T]) -> T:
     if converter := _registry.get(src, {}).get(dst):
         return converter(v, full_dst)
 
-    for src_mro in src.__mro__:
-        # find converters for nearest src's mro
-        if converters := _registry.get(src_mro):
-            for dst_mro in dst.__mro__:
-                # find converters for nearest dst's mro (from converters that converts type of src)
-                # check is subclasses allowed in this converter
-                if (src_mro, dst_mro) in _subclass_allowed and (
-                    converter := converters.get(dst_mro)
-                ):
-                    return converter(v, full_dst)
+    if converter := _find(src, dst):
+        return converter(v, full_dst)
 
     raise UnparseableError(v, full_dst)
