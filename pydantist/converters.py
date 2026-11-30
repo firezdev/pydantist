@@ -4,7 +4,6 @@ from json import loads
 from math import isfinite
 from typing import Any, get_args
 
-from pydantist import DantistModel
 from pydantist.format import format_value, register
 
 
@@ -132,6 +131,5 @@ def register_builtin_converters():
     register(list, list, _list2list)
 
     register(dict, dict, _dict2dict)
-    register(dict, DantistModel, lambda x, dst: dst.from_dict(x))
 
     register(Enum, object, lambda x, dst: format_value(x.value, dst), subclasses=True)

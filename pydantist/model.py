@@ -3,7 +3,7 @@ from typing import Any, Self, get_type_hints
 
 from pydantist import _native
 from pydantist.exceptions import MissingFieldError
-from pydantist.format import format_value
+from pydantist.format import format_value, register
 
 
 class DantistModel:
@@ -28,3 +28,7 @@ class DantistModel:
             setattr(instance, attribute, format_value(data[attribute], type))
 
         return instance
+
+
+def register_model_converters():
+    register(dict, DantistModel, lambda x, dst: dst.from_dict(x), subclasses=True)
