@@ -2,7 +2,7 @@ from functools import cache
 from json import loads
 from typing import Annotated, Any, ClassVar, Self, get_args, get_origin, get_type_hints
 
-from pydantist import _native
+from pydantist import UnparseableError, _native
 from pydantist.config import DEFAULT_CONFIG, Config, Field, FieldConfig
 from pydantist.exceptions import ExtraFieldError, MissingFieldError
 from pydantist.format import allow_inherit, format_value, register
@@ -83,13 +83,20 @@ class DantistModel:
     @classmethod
     def from_json(cls, data: str | bytes) -> Self:
         if _native.AVAILABLE:
-            # Parsed and validated in Rust, without building Python dicts first
+            # parsed and validated in rust, without building Python dicts first
             return _native.resolve(cls).validate_json(data)
         return cls.from_dict(loads(data))
+
+
+def _model2model(x: DantistModel, dst: type) -> DantistModel:
+    if isinstance(x, dst):
+        return x
+    raise UnparseableError(x, dst)
 
 
 def register_model_converters():
     register(dict, DantistModel, lambda x, dst: dst.from_dict(x))
     register(str, DantistModel, lambda x, dst: dst.from_json(x))
     register(bytes, DantistModel, lambda x, dst: dst.from_json(x))
+    register(DantistModel, DantistModel, _model2model)
     allow_inherit(DantistModel)
