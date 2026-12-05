@@ -2,6 +2,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from json import loads
 from math import isfinite
+from re import fullmatch
 from typing import Any, get_args
 
 from pydantist.config import Config
@@ -16,6 +17,20 @@ def _str2bool(v: str):
         return False
     else:
         raise ValueError(f"not a boolean string: {v!r}")
+
+
+def _str2int(v: str) -> int:
+    v = v.strip()
+    if v.isascii() and "_" not in v:
+        return int(v)
+    raise ValueError(f"invalid integer: {v!r}")
+
+
+def _str2float(v: str) -> float:
+    v = v.strip()
+    if v.isascii() and "_" not in v:
+        return float(v)
+    raise ValueError(f"invalid float: {v!r}")
 
 
 def _list2list(v: list, dst, config: Config):
@@ -96,8 +111,8 @@ def _num2date(v: float) -> date:
 
 
 def register_builtin_converters():
-    register(str, int, int)
-    register(str, float, float)
+    register(str, int, _str2int)
+    register(str, float, _str2float)
     register(str, bool, _str2bool)
     register(str, list, _str2list)
     register(str, dict, _str2dict)
