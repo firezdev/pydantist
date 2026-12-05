@@ -99,7 +99,7 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
 
         for arg in args:
             try:
-                return format_value(v, arg)
+                return format_value(v, arg, config)
             except ValueError:
                 continue
 
