@@ -6,8 +6,8 @@ from typing import Annotated, Any, Self
 class Config:
     forbid_extra: bool | None = None
     strict: bool | None = None
+    strict_allow_subclasses: bool | None = None
 
-    # https://stackoverflow.com/a/77690186/30749485
     def __or__(self, other: Self) -> Self:
         return replace(
             self,
@@ -32,6 +32,6 @@ class Field:
     config: Config
 
 
-DEFAULT_CONFIG = Config(forbid_extra=False, strict=False)
+DEFAULT_CONFIG = Config(forbid_extra=False, strict=False, strict_allow_subclasses=False)
 
 A = Annotated

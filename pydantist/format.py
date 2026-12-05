@@ -83,8 +83,6 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
     Converter search order:
         1. By exact pair.
         2. By nearest pair of src and dst parents. Parent class must be allowed with allow_inherit()
-
-    With config.strict, value must already be dst or its subclass.
     """
     src = type(v)
 
@@ -94,14 +92,6 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
     full_dst = dst
     dst = get_origin(dst) or dst  # only base type, e.g list instead list[int]
 
-    if dst is Annotated:
-        # Nested Annotated, e.g. list[Strict[int]]: its Config applies to this value
-        dst, *meta = get_args(full_dst)
-        for m in meta:
-            if isinstance(m, Config):
-                config = config | m
-        return format_value(v, dst, config)
-
     if dst is Union or dst is UnionType:
         args = get_args(full_dst)
         if src in args or Any in args:
@@ -109,19 +99,36 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
 
         for arg in args:
             try:
-                return format_value(v, arg, config)
+                return format_value(v, arg)
             except ValueError:
                 continue
 
         raise UnparseableError(v, full_dst)
 
-    if not isinstance(dst, type):
-        raise UnparseableError(v, full_dst)
-
     if config.strict:
-        if issubclass(src, dst):
-            return v
-        raise StrictError(v, full_dst)
+        if src is not dst and not (
+            config.strict_allow_subclasses and issubclass(src, dst)
+        ):
+            raise StrictError(v, full_dst)
+
+        args = get_args(full_dst)
+        if dst is list and args:
+            item_dst = args[0]
+            for i in v:
+                # verify every item is of destination type
+                # if i is not item_dst, format_value will fail with StrictError because config.strict is True
+                format_value(i, item_dst, config)
+
+        if dst is dict and args:
+            key_dst, value_dst = args
+            for k, w in v.items():
+                format_value(k, key_dst, config)
+                format_value(w, value_dst, config)
+
+        return v
+
+    if converter := _registry.get(src, {}).get(dst):
+        return converter(v, full_dst, config)
 
     if converter := _find(src, dst):
         return converter(v, full_dst, config)
