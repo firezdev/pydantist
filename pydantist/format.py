@@ -113,6 +113,9 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
 
         return format_value(v, dst, config)
 
+    if not isinstance(dst, type):
+        raise UnparseableError(v, full_dst)
+
     if config.strict:
         if src is not dst and not (
             config.strict_allow_subclasses and issubclass(src, dst)
