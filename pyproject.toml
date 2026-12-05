@@ -20,5 +20,7 @@ module-root = ''
 
 [dependency-groups]
 dev = [
+    "pydantic>=2.14.4",
     "pytest>=8",
+    "rich>=15.0.0",
 ]

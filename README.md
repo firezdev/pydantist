@@ -8,6 +8,8 @@
 
 Lightweight and dependency-free alternative to pydantic.
 
+![becnhmark](benchmark.svg)
+
 ```py
 from pydantist import DantistModel
 
