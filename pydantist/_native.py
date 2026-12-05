@@ -3,9 +3,10 @@ from json import loads
 from os import environ
 from sys import intern
 from types import NoneType, UnionType
-from typing import Any, ClassVar, Union, get_args, get_origin
+from typing import Annotated, Any, Union, get_args, get_origin
 
-from pydantist.exceptions import MissingFieldError, UnparseableError
+from pydantist.config import Config
+from pydantist.exceptions import ExtraFieldError, MissingFieldError, UnparseableError
 from pydantist.format import _registry, format_value
 
 rs: Any = None
@@ -16,7 +17,7 @@ if not environ.get("PYDANTIST_NO_RUST"):
         pass
     else:
         # Spec format this module produces; an older or newer core is ignored
-        if rs.SCHEMA_VERSION != 3:
+        if rs.SCHEMA_VERSION != 4:
             rs = None
 
 AVAILABLE = rs is not None
@@ -55,43 +56,70 @@ def init(model_base: type) -> None:
     _model_base = model_base
     for dst in _NATIVE:
         _builtin_rules[dst] = _rules_for(dst)
-    rs.setup(UnparseableError, _invalid_value, MissingFieldError, loads, resolve)
+    rs.setup(
+        UnparseableError, _invalid_value, MissingFieldError, ExtraFieldError, loads, resolve
+    )
 
 
 def _name(tp: Any) -> str:
     return tp.__name__ if isinstance(tp, type) else str(tp)
 
 
-def _python(tp: Any) -> Any:
-    return lambda v: format_value(v, tp)
+def _python(tp: Any, config: Config) -> Any:
+    return lambda v: format_value(v, tp, config)
 
 
-def _spec(tp: Any) -> tuple:
-    # Built-in kinds get a fallback: the core calls it only for value types it has
-    # no rule for (e.g. Enum -> str), so every registered converter still applies
+def _spec(tp: Any, config: Config) -> tuple:
+    """
+    Node for the core: (kind, type_name, strict, fallback, *args).
+
+    The fallback is called only for value types the core has no rule for (e.g. Enum -> str)
+    and, with strict=True, for every value of a different type, so registered converters
+    and strict-mode errors always come from the Python rules.
+    """
+    strict = bool(config.strict)
     if tp is Any:
-        return (rs.K_ANY, "Any")
-    if tp in _SCALARS and _native_ok(tp):
-        return (getattr(rs, _SCALARS[tp]), _name(tp), _python(tp))
+        return (rs.K_ANY, "Any", strict, None)
 
     origin, args = get_origin(tp), get_args(tp)
+    if origin is Annotated:
+        # Nested Annotated, e.g. list[Strict[int]]
+        tp, *meta = args
+        for m in meta:
+            if isinstance(m, Config):
+                config = config | m
+        return _spec(tp, config)
+
+    if tp in _SCALARS and _native_ok(tp):
+        return (getattr(rs, _SCALARS[tp]), _name(tp), strict, _python(tp, config))
     if (tp is list or origin is list) and _native_ok(list):
-        return (rs.K_LIST, _name(tp), _spec(args[0] if args else Any), _python(tp))
+        item = _spec(args[0] if args else Any, config)
+        return (rs.K_LIST, _name(tp), strict, _python(tp, config), item)
     if (tp is dict or origin is dict) and _native_ok(dict):
         key, value = args if args else (Any, Any)
-        return (rs.K_DICT, _name(tp), _spec(key), _spec(value), _python(tp))
+        return (
+            rs.K_DICT,
+            _name(tp),
+            strict,
+            _python(tp, config),
+            _spec(key, config),
+            _spec(value, config)
+        )
     if origin is Union or origin is UnionType:
         exact = tuple(a for a in args if a in _SCALARS)
-        return (rs.K_UNION, _name(tp), tuple(_spec(a) for a in args), exact)
+        options = tuple(_spec(a, config) for a in args)
+        return (rs.K_UNION, _name(tp), strict, None, options, exact)
     if isinstance(tp, type) and issubclass(tp, _model_base):
-        return (rs.K_MODELREF, tp.__name__, tp)
+        return (rs.K_MODELREF, tp.__name__, strict, _python(tp, config), tp)
 
     # Everything else goes through the regular Python converters
     return (
         rs.K_PYFUNC,
         _name(tp),
+        strict,
+        None,
         tp if isinstance(tp, type) else None,
-        _python(tp)
+        _python(tp, config)
     )
 
 
@@ -107,20 +135,20 @@ def _needs_setattr(cls: type, names: tuple[str, ...]) -> bool:
 def resolve(cls: Any) -> Any:
     validator = cls.__dict__.get("_rs_validator")
     if validator is None:
-        fields = {
-            name: tp
-            for name, tp in cls._type_hints().items()
-            if tp is not ClassVar and get_origin(tp) is not ClassVar
-        }
-        names = tuple(intern(n) for n in fields)
+        fields = cls._fields()
+        names = tuple(intern(f.name) for f in fields)
         validator = rs.build(
             (
                 rs.K_MODEL,
                 cls.__name__,
+                False,
+                None,
                 cls,
-                names,
-                tuple(_spec(tp) for tp in fields.values()),
-                tuple(hasattr(cls, n) for n in names),
+                # (name, key, node, has_default, info for MissingFieldError)
+                tuple(
+                    (f.name, f.key, _spec(f.type, f.config), False, f) for f in fields
+                ),
+                bool(cls._config().forbid_extra),
                 _needs_setattr(cls, names)
             )
         )

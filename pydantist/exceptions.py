@@ -14,7 +14,7 @@ class UnparseableError(ValueError):
 
 class StrictError(UnparseableError):
     def __str__(self):
-        return f"Unable to find direct converter for {self.src!r}"
+        return f"{super().__str__()} (conversions are disabled by strict mode)"
 
 
 class MissingFieldError(KeyError):

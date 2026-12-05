@@ -4,6 +4,7 @@ from json import loads
 from math import isfinite
 from typing import Any, get_args
 
+from pydantist.config import Config
 from pydantist.format import allow_inherit, format_value, register
 
 
@@ -17,7 +18,7 @@ def _str2bool(v: str):
         raise ValueError(f"not a boolean string: {v!r}")
 
 
-def _list2list(v: list, dst):
+def _list2list(v: list, dst, config: Config):
     args = get_args(dst)
     if not args:
         return v
@@ -26,18 +27,18 @@ def _list2list(v: list, dst):
     if item_type is Any:
         return v
 
-    return [format_value(x, item_type) for x in v]
+    return [format_value(x, item_type, config) for x in v]
 
 
-def _str2list(v: str, dst):
+def _str2list(v: str, dst, config: Config):
     v = loads(v)
     if not isinstance(v, list):
         raise ValueError("value must be list")
 
-    return _list2list(v, dst)
+    return _list2list(v, dst, config)
 
 
-def _dict2dict(x: dict, dst):
+def _dict2dict(x: dict, dst, config: Config):
     args = get_args(dst)
     if not args:
         return x
@@ -47,16 +48,17 @@ def _dict2dict(x: dict, dst):
         return x
 
     return {
-        format_value(k, key_type): format_value(v, value_type) for k, v in x.items()
+        format_value(k, key_type, config): format_value(v, value_type, config)
+        for k, v in x.items()
     }
 
 
-def _str2dict(x: str, dst):
+def _str2dict(x: str, dst, config: Config):
     x = loads(x)
     if not isinstance(x, dict):
         raise ValueError("value must be dict")
 
-    return _dict2dict(x, dst)
+    return _dict2dict(x, dst, config)
 
 
 def _num2bool(x: int | float):
@@ -103,7 +105,7 @@ def register_builtin_converters():
     register(str, datetime, datetime.fromisoformat)
     register(str, date, date.fromisoformat)
     register(str, time, time.fromisoformat)
-    register(str, Enum, lambda x, dst: dst(x))
+    register(str, Enum, lambda x, dst: dst(x), strict_safe=True)
 
     register(int, str, str)
     register(int, float, float)
@@ -112,12 +114,12 @@ def register_builtin_converters():
     register(int, date, _num2date)
     register(int, time, _num2time)
     register(int, timedelta, lambda x: timedelta(seconds=x))
-    register(int, Enum, lambda x, dst: dst(x))
+    register(int, Enum, lambda x, dst: dst(x), strict_safe=True)
 
     register(bool, int, lambda x: 1 if x else 0)
     register(bool, float, lambda x: 1.0 if x else 0.0)
     register(bool, str, lambda x: "true" if x else "false")
-    register(bool, Enum, lambda x, dst: dst(x))
+    register(bool, Enum, lambda x, dst: dst(x), strict_safe=True)
 
     register(float, int, _float2int)
     register(float, str, str)
@@ -126,13 +128,14 @@ def register_builtin_converters():
     register(float, date, _num2date)
     register(float, time, _num2time)
     register(float, timedelta, lambda x: timedelta(seconds=x))
-    register(float, Enum, lambda x, dst: dst(x))
+    register(float, Enum, lambda x, dst: dst(x), strict_safe=True)
 
-    register(list, list, _list2list)
+    # Containers only check their items, so they stay available with strict=True
+    register(list, list, _list2list, strict_safe=True)
 
-    register(dict, dict, _dict2dict)
+    register(dict, dict, _dict2dict, strict_safe=True)
 
-    register(Enum, object, lambda x, dst: format_value(x.value, dst))
+    register(Enum, object, lambda x, dst, config: format_value(x.value, dst, config))
     allow_inherit(Enum)
 
     allow_inherit(object)

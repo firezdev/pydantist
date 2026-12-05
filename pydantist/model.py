@@ -9,7 +9,7 @@ from pydantist.format import allow_inherit, format_value, register
 
 
 class DantistModel:
-    pydantist_config: ClassVar[Config]
+    pydantist_config: ClassVar[Config] = Config()
 
     def __init_subclass__(cls, config: Config | None = None, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -33,32 +33,20 @@ class DantistModel:
         for name, typ in hints.items():
             origin = get_origin(typ)
 
-            if origin is ClassVar:
+            if typ is ClassVar or origin is ClassVar:
                 continue
 
-            elif origin is Annotated:
+            key, config = name, cls._config()
+            if origin is Annotated:
                 typ, *meta = get_args(typ)
-                field: FieldConfig | None = next(
-                    (m for m in meta if isinstance(m, FieldConfig)), None
-                )
-                config: Config | None = next(
-                    (m for m in meta if isinstance(m, Config)), None
-                )
-                fields.append(
-                    Field(
-                        name,
-                        (field.alias if field else None) or name,
-                        typ,
-                        (DEFAULT_CONFIG | cls.pydantist_config | config)
-                        if config
-                        else (DEFAULT_CONFIG | cls.pydantist_config)
-                    )
-                )
+                # All Config entries apply in order, e.g. Strict[Ms[datetime]]
+                for m in meta:
+                    if isinstance(m, Config):
+                        config = config | m
+                    elif isinstance(m, FieldConfig):
+                        key = m.alias or key
 
-            else:
-                fields.append(
-                    Field(name, name, typ, DEFAULT_CONFIG | cls.pydantist_config)
-                )
+            fields.append(Field(name, key, typ, config))
 
         return tuple(fields)
 
@@ -101,7 +89,8 @@ class DantistModel:
 
 
 def register_model_converters():
-    register(dict, DantistModel, lambda x, dst: dst.from_dict(x))
+    # Building a nested model from dict is not a conversion, so strict=True allows it
+    register(dict, DantistModel, lambda x, dst: dst.from_dict(x), strict_safe=True)
     register(str, DantistModel, lambda x, dst: dst.from_json(x))
     register(bytes, DantistModel, lambda x, dst: dst.from_json(x))
     allow_inherit(DantistModel)
