@@ -63,28 +63,29 @@ theme = Theme.from_dict({"background": "#1e1e2e"})
 print(theme.background.r)  # 30
 ```
 
-To allow format subclasses with your converter, pass `subclasses=True`:
+Converters are used only for direct type they are registered for.
+To apply they for subclasses, add parent type class to whitelist:
 ```py
+allow_inherit(RGB)
+
 class RGBA(RGB):
     def __init__(self, r: int, g: int, b: int, a: int):
         super().__init__(r, g, b)
         self.a = a
 
     @classmethod
-    def from_hex(cls, value: str) -> "RGB":
+    def from_hex(cls, value: str) -> "RGBA":
         value = value.removeprefix("#")
         return cls(*(int(value[i:i + 2], 16) for i in (0, 2, 4, 6)))
 
-
-register_converter(str, RGB, lambda value, target_type: target_type.from_hex(value), subclasses=True)
 
 class Theme(DantistModel):
     background: RGB
     overlay: RGBA
 
 theme = Theme.from_dict({"background": "#1e1e2e", "overlay": "#00000080"})
-print(theme.overlay.a)  # 128
 print(theme.background.r)  # 30
+print(theme.overlay.a)  # 128
 ```
 
 ## Installation
