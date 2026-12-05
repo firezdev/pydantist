@@ -105,6 +105,14 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
 
         raise UnparseableError(v, full_dst)
 
+    if dst is Annotated:
+        dst, *meta = get_args(full_dst)
+        for m in meta:
+            if isinstance(m, Config):
+                config = config | m
+
+        return format_value(v, dst, config)
+
     if config.strict:
         if src is not dst and not (
             config.strict_allow_subclasses and issubclass(src, dst)
