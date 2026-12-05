@@ -102,14 +102,36 @@ def test_strict_accepts_values_of_field_type() -> None:
     assert user.address is ADDRESS
 
 
-def test_strict_accepts_subclasses() -> None:
-    class Special(StrictAddress):
+class Special(StrictAddress):
+    pass
+
+
+SPECIAL = Special.from_dict({"city": "a", "zip": 1})
+
+
+@pytest.mark.parametrize("change", [{"age": True}, {"address": SPECIAL}])
+def test_strict_rejects_subclasses_by_default(change: dict) -> None:
+    with pytest.raises(StrictError):
+        StrictUser.from_dict({**STRICT_OK, **change})
+
+
+def test_strict_allow_subclasses() -> None:
+    class M(StrictUser, config=Config(strict_allow_subclasses=True)):
         pass
 
-    special = Special.from_dict({"city": "a", "zip": 1})
-    user = StrictUser.from_dict({**STRICT_OK, "age": True, "address": special})
+    user = M.from_dict({**STRICT_OK, "age": True, "address": SPECIAL})
     assert user.age is True
-    assert user.address is special
+    assert user.address is SPECIAL
+
+
+def test_strict_allow_subclasses_on_field() -> None:
+    class M(DantistModel, config=Config(strict=True)):
+        a: A[int, Config(strict_allow_subclasses=True)]
+        b: int
+
+    assert M.from_dict({"a": True, "b": 1}).a is True
+    with pytest.raises(StrictError):
+        M.from_dict({"a": 1, "b": True})
 
 
 @pytest.mark.parametrize(
@@ -138,9 +160,30 @@ def test_strict_json_needs_json_types() -> None:
         assert isinstance(got, StrictError)
 
 
-def test_strict_list_kept_as_is() -> None:
-    """The value is already a list, so its items are not converted."""
-    assert StrictUser.from_dict({**STRICT_OK, "tags": [1, "2"]}).tags == [1, "2"]
+def test_strict_checks_items() -> None:
+    class M(DantistModel, config=Config(strict=True)):
+        tags: list[int]
+        meta: dict[str, float]
+        nested: list[dict[str, int]]
+
+    ok = {"tags": [1, 2], "meta": {"a": 1.5}, "nested": [{"a": 1}]}
+    for got in both(M, ok):
+        assert (got.tags, got.meta, got.nested) == ([1, 2], {"a": 1.5}, [{"a": 1}])
+
+    for change in ({"tags": [1, "2"]}, {"meta": {"a": 1}}, {"nested": [{"a": "1"}]}):
+        for got in both(M, {**ok, **change}):
+            assert isinstance(got, StrictError), change
+
+
+def test_strict_checks_items_of_container_subclass() -> None:
+    from collections import OrderedDict
+
+    class M(DantistModel, config=Config(strict=True, strict_allow_subclasses=True)):
+        meta: dict[str, int]
+
+    assert M.from_dict({"meta": OrderedDict(a=1)}).meta == {"a": 1}
+    with pytest.raises(StrictError):
+        M.from_dict({"meta": OrderedDict(a="1")})
 
 
 def test_strict_error_message() -> None:

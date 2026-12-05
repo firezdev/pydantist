@@ -323,3 +323,12 @@ def test_any_keeps_value() -> None:
     value = object()
     for got in [model(Any).from_dict({"v": value})]:
         assert got.v is value
+
+
+def test_not_a_class_annotation() -> None:
+    from typing import Literal
+
+    with pytest.raises(UnparseableError):
+        parse(Literal["a", "b"], "a")
+    # Not a ValueError would stop Union from trying the next option
+    assert parse(Literal["a"] | int, "5") == 5
