@@ -31,12 +31,10 @@ def both(cls: Any, data: Any) -> list[Any]:
 def registry():
     """Restores the global converter registry after a test registers its own rules."""
     saved = {src: dict(rules) for src, rules in fmt._registry.items()}
-    inheritable, strict_safe = set(fmt._inheritable), set(fmt._strict_safe)
+    inheritable = set(fmt._inheritable)
     yield
     fmt._registry.clear()
     fmt._registry.update(saved)
     fmt._inheritable.clear()
     fmt._inheritable.update(inheritable)
-    fmt._strict_safe.clear()
-    fmt._strict_safe.update(strict_safe)
     fmt._find.cache_clear()

@@ -9,8 +9,6 @@ from pydantist.exceptions import StrictError, UnparseableError
 Converter = Callable[[Any, Any, Config], Any]
 _registry: dict[type, dict[type, Converter]] = {}
 _inheritable: set[type] = set()
-# Rules that still apply with strict=True (building models from dict, Enum from value)
-_strict_safe: set[tuple[type, type]] = set()
 
 
 def _accepts(fn: Callable, n: int) -> bool:
@@ -24,15 +22,12 @@ def _accepts(fn: Callable, n: int) -> bool:
 def register(
     src: type,
     dst: type,
-    fn: Callable[[Any], Any] | Callable[[Any, Any], Any] | Converter,
-    *,
-    strict_safe: bool = False
+    fn: Callable[[Any], Any] | Callable[[Any, Any], Any] | Converter
 ) -> None:
     """
     Register a converter from src to dst.
 
     fn takes the value, and optionally the target type and the field config.
-    strict_safe=True keeps the rule available with strict=True.
     """
     if _accepts(fn, 3):
         _fn = cast(Converter, fn)
@@ -52,10 +47,6 @@ def register(
             return one_arg(value)
 
     _registry.setdefault(src, {})[dst] = _fn
-    if strict_safe:
-        _strict_safe.add((src, dst))
-    else:
-        _strict_safe.discard((src, dst))
     _find.cache_clear()
 
 
@@ -65,10 +56,10 @@ def allow_inherit(typ: type):
 
 
 @cache
-def _find(src: type, dst: type, strict: bool) -> Converter | None:
+def _find(src: type, dst: type) -> Converter | None:
     """
     Find nearest converter that converts src to dst (or their parent classes).
-    Parent class must allow inheriting. With strict, only strict-safe rules are used.
+    Parent class must allow inheriting.
     """
     for s in src.__mro__:
         # find converters for nearest src's mro
@@ -76,8 +67,6 @@ def _find(src: type, dst: type, strict: bool) -> Converter | None:
             for d in dst.__mro__:
                 # find converters for nearest dst's mro (from converters that converts type of src)
                 if (d is dst or d in _inheritable) and (converter := converters.get(d)):
-                    if strict and (s, d) not in _strict_safe:
-                        continue
                     return converter
     return None
 
@@ -95,7 +84,7 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
         1. By exact pair.
         2. By nearest pair of src and dst parents. Parent class must be allowed with allow_inherit()
 
-    With config.strict, only strict-safe rules are used (models from dict, Enum from value).
+    With config.strict, value must already be dst or its subclass.
     """
     src = type(v)
 
@@ -129,11 +118,12 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
     if not isinstance(dst, type):
         raise UnparseableError(v, full_dst)
 
-    if converter := _find(src, dst, bool(config.strict)):
-        return converter(v, full_dst, config)
-
-    if config.strict and _find(src, dst, False):
-        # A converter exists, but strict mode forbids it
+    if config.strict:
+        if issubclass(src, dst):
+            return v
         raise StrictError(v, full_dst)
+
+    if converter := _find(src, dst):
+        return converter(v, full_dst, config)
 
     raise UnparseableError(v, full_dst)

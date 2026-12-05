@@ -79,49 +79,68 @@ class StrictUser(DantistModel, config=Config(strict=True)):
     age: int
     score: float
     tags: list[int]
-    meta: dict[str, int]
     nick: int | None
     color: Color
     address: StrictAddress
 
 
+ADDRESS = StrictAddress.from_dict({"city": "a", "zip": 1})
 STRICT_OK = {
     "age": 1,
     "score": 1.5,
     "tags": [1, 2],
-    "meta": {"a": 1},
     "nick": None,
-    "color": "red",
-    "address": {"city": "a", "zip": 1},
+    "color": Color.RED,
+    "address": ADDRESS,
 }
 
 
-def test_strict_accepts_exact_types_enum_values_and_nested_dicts() -> None:
-    for user in both(StrictUser, STRICT_OK):
-        assert (user.age, user.score, user.tags, user.meta, user.nick) == (1, 1.5, [1, 2], {"a": 1}, None)
-        assert user.color is Color.RED
-        assert type(user.address) is StrictAddress
+def test_strict_accepts_values_of_field_type() -> None:
+    user = StrictUser.from_dict(STRICT_OK)
+    assert (user.age, user.score, user.tags, user.nick) == (1, 1.5, [1, 2], None)
+    assert user.color is Color.RED
+    assert user.address is ADDRESS
+
+
+def test_strict_accepts_subclasses() -> None:
+    class Special(StrictAddress):
+        pass
+
+    special = Special.from_dict({"city": "a", "zip": 1})
+    user = StrictUser.from_dict({**STRICT_OK, "age": True, "address": special})
+    assert user.age is True
+    assert user.address is special
 
 
 @pytest.mark.parametrize(
     "change",
     [
         {"age": "1"},
-        {"age": True},
         {"age": 1.0},
+        {"age": None},
         {"score": 1},
         {"score": "1.5"},
-        {"tags": [1, "2"]},
         {"tags": "[1, 2]"},
-        {"meta": {"a": "1"}},
-        {"meta": '{"a": 1}'},
+        {"color": "red"},
+        {"address": {"city": "a", "zip": 1}},
         {"address": '{"city": "a", "zip": 1}'},
-        {"address": {"city": "a", "zip": "1"}},
     ],
 )
-def test_strict_rejects_conversions(change: dict) -> None:
-    for got in both(StrictUser, {**STRICT_OK, **change}):
-        assert isinstance(got, StrictError), got
+def test_strict_rejects_other_types(change: dict) -> None:
+    with pytest.raises(StrictError):
+        StrictUser.from_dict({**STRICT_OK, **change})
+
+
+def test_strict_json_needs_json_types() -> None:
+    for got in both(StrictAddress, {"city": "a", "zip": 1}):
+        assert (got.city, got.zip) == ("a", 1)
+    for got in both(StrictAddress, {"city": "a", "zip": "1"}):
+        assert isinstance(got, StrictError)
+
+
+def test_strict_list_kept_as_is() -> None:
+    """The value is already a list, so its items are not converted."""
+    assert StrictUser.from_dict({**STRICT_OK, "tags": [1, "2"]}).tags == [1, "2"]
 
 
 def test_strict_error_message() -> None:
@@ -131,28 +150,23 @@ def test_strict_error_message() -> None:
     assert str(exc.value) == "Unable to parse '1' as int (conversions are disabled by strict mode)"
 
 
-def test_strict_without_any_converter_is_unparseable() -> None:
-    """No rule at all: UnparseableError, not StrictError."""
-    for got in both(StrictUser, {**STRICT_OK, "age": None}):
-        assert type(got) is UnparseableError
-
-
 def test_strict_union() -> None:
-    for got in both(StrictUser, {**STRICT_OK, "nick": "5"}):
-        assert isinstance(got, UnparseableError)
-    for got in both(StrictUser, {**STRICT_OK, "nick": 5}):
-        assert got.nick == 5
+    assert StrictUser.from_dict({**STRICT_OK, "nick": 5}).nick == 5
+    with pytest.raises(UnparseableError):
+        StrictUser.from_dict({**STRICT_OK, "nick": "5"})
 
 
 def test_nested_model_uses_its_own_config() -> None:
-    class Inner(DantistModel):
+    class Inner(DantistModel, config=Config(strict=True)):
         x: int
 
-    class Outer(DantistModel, config=Config(strict=True)):
+    class Outer(DantistModel):
         inner: Inner
 
-    for got in both(Outer, {"inner": {"x": "5"}}):
+    for got in both(Outer, {"inner": {"x": 5}}):
         assert got.inner.x == 5
+    for got in both(Outer, {"inner": {"x": "5"}}):
+        assert isinstance(got, StrictError)
 
 
 def test_field_strict() -> None:

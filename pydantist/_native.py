@@ -73,9 +73,8 @@ def _spec(tp: Any, config: Config) -> tuple:
     """
     Node for the core: (kind, type_name, strict, fallback, *args).
 
-    The fallback is called only for value types the core has no rule for (e.g. Enum -> str)
-    and, with strict=True, for every value of a different type, so registered converters
-    and strict-mode errors always come from the Python rules.
+    The fallback is called only for value types the core has no rule for (e.g. Enum -> str),
+    so registered converters always come from the Python rules.
     """
     strict = bool(config.strict)
     if tp is Any:
@@ -89,6 +88,10 @@ def _spec(tp: Any, config: Config) -> tuple:
             if isinstance(m, Config):
                 config = config | m
         return _spec(tp, config)
+
+    if strict:
+        # Strict rules live in format_value: the value must already be tp or its subclass
+        return _pyfunc(tp, config)
 
     if tp in _SCALARS and _native_ok(tp):
         return (getattr(rs, _SCALARS[tp]), _name(tp), strict, _python(tp, config))
@@ -113,10 +116,14 @@ def _spec(tp: Any, config: Config) -> tuple:
         return (rs.K_MODELREF, tp.__name__, strict, _python(tp, config), tp)
 
     # Everything else goes through the regular Python converters
+    return _pyfunc(tp, config)
+
+
+def _pyfunc(tp: Any, config: Config) -> tuple:
     return (
         rs.K_PYFUNC,
         _name(tp),
-        strict,
+        bool(config.strict),
         None,
         tp if isinstance(tp, type) else None,
         _python(tp, config)

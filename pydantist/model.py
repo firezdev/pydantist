@@ -89,8 +89,7 @@ class DantistModel:
 
 
 def register_model_converters():
-    # Building a nested model from dict is not a conversion, so strict=True allows it
-    register(dict, DantistModel, lambda x, dst: dst.from_dict(x), strict_safe=True)
+    register(dict, DantistModel, lambda x, dst: dst.from_dict(x))
     register(str, DantistModel, lambda x, dst: dst.from_json(x))
     register(bytes, DantistModel, lambda x, dst: dst.from_json(x))
     allow_inherit(DantistModel)

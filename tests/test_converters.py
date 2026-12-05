@@ -94,22 +94,6 @@ def test_strict_disables_custom_converters() -> None:
         M.from_dict({"m": "1"})
 
 
-def test_strict_safe_converter() -> None:
-    register_converter(bytes, Money, lambda b: Money(int(b)), strict_safe=True)
-
-    class M(DantistModel, config=Config(strict=True)):
-        m: Money
-
-    assert M.from_dict({"m": b"7"}).m.cents == 7
-
-
-def test_reregister_without_strict_safe() -> None:
-    register_converter(bytes, Money, lambda b: Money(int(b)), strict_safe=True)
-    register_converter(bytes, Money, lambda b: Money(int(b)))
-    with pytest.raises(StrictError):
-        format_value(b"1", Money, Config(strict=True))
-
-
 def test_subclass_target_needs_allow_inherit() -> None:
     register_converter(str, Money, lambda s, dst: dst(int(s)))
     with pytest.raises(UnparseableError):
