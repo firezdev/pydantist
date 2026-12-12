@@ -187,13 +187,18 @@ def test_from_dict_requires_dict(data: Any) -> None:
         Address.from_dict(data)
 
 
-@pytest.mark.xfail(not RUST, reason="pure Python path accepts only the exact model type", strict=True)
 def test_subclass_instance_for_model_field() -> None:
     class Special(Address):
         pass
 
     special = Special.from_dict({"city": "a", "zip": 1})
     assert User.from_dict({**DATA, "best": special}).best is special
+
+
+def test_other_model_instance_for_model_field() -> None:
+    other = Node.from_dict({"value": 1, "children": []})
+    with pytest.raises(UnparseableError):
+        User.from_dict({**DATA, "best": other})
 
 
 @pytest.mark.xfail(reason="default values are not supported yet", strict=True)

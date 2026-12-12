@@ -5,7 +5,7 @@ from enum import Enum
 from typing import Any, Optional
 
 import pytest
-from conftest import RUST, both
+from conftest import both
 
 from pydantist import DantistModel, UnparseableError
 
@@ -121,9 +121,15 @@ def test_no_converter(tp: Any, value: Any, name: str) -> None:
     assert str(exc.value) == f"Unable to parse {value!r} as {name}"
 
 
-@pytest.mark.xfail(RUST, reason="modes differ: int() accepts '1_000', the Rust core rejects it", strict=True)
-def test_int_with_underscores() -> None:
-    assert parse(int, "1_000") == 1000
+@pytest.mark.parametrize(
+    ("tp", "value"),
+    [(int, "1_000"), (int, "١٢"), (float, "1_0.5"), (float, "١.٥")],
+)
+def test_only_ascii_digits_without_underscores(tp: Any, value: str) -> None:
+    """int() and float() accept these, the Rust core doesn't: both modes reject them."""
+    for got in both(model(tp), {"v": value}):
+        assert isinstance(got, ValueError)
+        assert not isinstance(got, UnparseableError)
 
 
 def test_float_special_values() -> None:
