@@ -65,9 +65,13 @@ theme = Theme.from_dict({"background": "#1e1e2e"})
 print(theme.background.r)  # 30
 ```
 
-Converters are used only for direct type they are registered for.
-To apply they for subclasses, add parent type class to whitelist:
+Converters are used only for the exact types they are registered for.
+To apply a converter to subclasses too, add the parent class to the allow-list.
+The converter gets the field type as its second argument, so one converter builds both `RGB` and `RGBA`:
 ```py
+from pydantist.format import allow_inherit
+
+register_converter(str, RGB, lambda value, target_type: target_type.from_hex(value))
 allow_inherit(RGB)
 
 class RGBA(RGB):
