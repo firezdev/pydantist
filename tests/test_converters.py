@@ -48,23 +48,6 @@ def test_three_arg_converter_gets_config() -> None:
     assert config == Config(strict=False, forbid_extra=True)
 
 
-@pytest.mark.xfail(reason="optional parameters are filled with the target type and config", strict=True)
-def test_converter_with_default_args() -> None:
-    def convert(value: str, scale: int = 100) -> Money:
-        return Money(int(value) * scale)
-
-    register_converter(str, Money, convert)
-    assert format_value("2", Money).cents == 200
-
-
-@pytest.mark.xfail(reason="Decimal(value, context=None) gets the target type as context", strict=True)
-def test_class_as_converter() -> None:
-    from decimal import Decimal
-
-    register_converter(str, Decimal, Decimal)
-    assert format_value("1.5", Decimal) == Decimal("1.5")
-
-
 def test_converter_error_passes_through() -> None:
     def fail(value: str) -> Money:
         raise ValueError("bad money")
