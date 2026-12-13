@@ -99,6 +99,14 @@ class DantistModel:
             return _native.resolve(cls).validate_json(data)
         return cls.from_dict(loads(data))
 
+    def to_dict(self):
+        res = {}
+        for field in self._fields():
+            if (value := getattr(self, field.name, MISSING)) is MISSING:
+                raise MissingFieldError(field)
+            res[field.key] = unformat_value(value)
+        return res
+
 
 def _model2model(x: DantistModel, dst: type) -> DantistModel:
     if isinstance(x, dst):
@@ -112,3 +120,13 @@ def register_model_converters():
     register(bytes, DantistModel, lambda x, dst: dst.from_json(x))
     register(DantistModel, DantistModel, _model2model)
     allow_inherit(DantistModel)
+
+
+def unformat_value(value):
+    if isinstance(value, DantistModel):
+        return value.to_dict()
+    if isinstance(value, list):
+        return [unformat_value(v) for v in value]
+    if isinstance(value, dict):
+        return {k: unformat_value(v) for k, v in value.items()}
+    return value
