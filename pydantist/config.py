@@ -24,12 +24,16 @@ class FieldConfig:
     alias: str | None = None
 
 
+MISSING = object()
+
+
 @dataclass(frozen=True)
 class Field:
     name: str
     key: str
     type: Any
     config: Config
+    default: Any = MISSING
 
 
 DEFAULT_CONFIG = Config(forbid_extra=False, strict=False, strict_allow_subclasses=False)

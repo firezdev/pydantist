@@ -5,7 +5,7 @@ from sys import intern
 from types import NoneType, UnionType
 from typing import Annotated, Any, Union, get_args, get_origin
 
-from pydantist.config import Config
+from pydantist.config import MISSING, Config
 from pydantist.exceptions import ExtraFieldError, MissingFieldError, UnparseableError
 from pydantist.format import _registry, format_value
 
@@ -57,7 +57,12 @@ def init(model_base: type) -> None:
     for dst in _NATIVE:
         _builtin_rules[dst] = _rules_for(dst)
     rs.setup(
-        UnparseableError, _invalid_value, MissingFieldError, ExtraFieldError, loads, resolve
+        UnparseableError,
+        _invalid_value,
+        MissingFieldError,
+        ExtraFieldError,
+        loads,
+        resolve
     )
 
 
@@ -153,7 +158,14 @@ def resolve(cls: Any) -> Any:
                 cls,
                 # (name, key, node, has_default, info for MissingFieldError)
                 tuple(
-                    (f.name, f.key, _spec(f.type, f.config), False, f) for f in fields
+                    (
+                        f.name,
+                        f.key,
+                        _spec(f.type, f.config),
+                        f.default is not MISSING,
+                        f
+                    )
+                    for f in fields
                 ),
                 bool(cls._config().forbid_extra),
                 _needs_setattr(cls, names)

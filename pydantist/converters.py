@@ -2,7 +2,6 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from json import loads
 from math import isfinite
-from re import fullmatch
 from typing import Any, get_args
 
 from pydantist.config import Config

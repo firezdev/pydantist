@@ -92,7 +92,7 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
     full_dst = dst
     dst = get_origin(dst) or dst  # only base type, e.g list instead list[int]
 
-    if dst is Union or dst is UnionType:
+    if dst is Union or dst is UnionType:  # type1 | type2
         args = get_args(full_dst)
         if src in args or Any in args:
             return v
@@ -105,7 +105,7 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
 
         raise UnparseableError(v, full_dst)
 
-    if dst is Annotated:
+    if dst is Annotated:  # A[type, Config(...)]
         dst, *meta = get_args(full_dst)
         for m in meta:
             if isinstance(m, Config):
@@ -113,7 +113,7 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
 
         return format_value(v, dst, config)
 
-    if not isinstance(dst, type):
+    if not isinstance(dst, type):  # other not supported types
         raise UnparseableError(v, full_dst)
 
     if config.strict:

@@ -3,7 +3,7 @@ from json import loads
 from typing import Annotated, Any, ClassVar, Self, get_args, get_origin, get_type_hints
 
 from pydantist import UnparseableError, _native
-from pydantist.config import DEFAULT_CONFIG, Config, Field, FieldConfig
+from pydantist.config import DEFAULT_CONFIG, MISSING, Config, Field, FieldConfig
 from pydantist.exceptions import ExtraFieldError, MissingFieldError
 from pydantist.format import allow_inherit, format_value, register
 
@@ -46,7 +46,9 @@ class DantistModel:
                     elif isinstance(m, FieldConfig):
                         key = m.alias or key
 
-            fields.append(Field(name, key, typ, config))
+            fields.append(
+                Field(name, key, typ, config, cls._defaults().get(name, MISSING))
+            )
 
         return tuple(fields)
 
@@ -61,6 +63,14 @@ class DantistModel:
         return frozenset(f.key for f in cls._fields())
 
     @classmethod
+    @cache
+    def _defaults(cls) -> dict:
+        d = {}
+        for c in cls.__mro__[::-1]:
+            d.update(c.__dict__)
+        return {k: v for k, v in d.items() if not hasattr(type(v), "__get__")}
+
+    @classmethod
     def from_dict(cls, data: dict) -> Self:
         if cls._config().forbid_extra:
             keys = cls._keys()
@@ -71,6 +81,8 @@ class DantistModel:
 
         for field in instance._fields():
             if field.key not in data:
+                if field.default is not MISSING:
+                    continue
                 raise MissingFieldError(field)
             setattr(
                 instance,
