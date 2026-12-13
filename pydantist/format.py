@@ -138,9 +138,6 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
 
         return v
 
-    if converter := _registry.get(src, {}).get(dst):
-        return converter(v, full_dst, config)
-
     if converter := _find(src, dst):
         return converter(v, full_dst, config)
 
