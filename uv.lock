@@ -221,7 +221,7 @@ wheels = [
 
 [[package]]
 name = "pydantist"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "." }
 
 [package.optional-dependencies]
@@ -289,6 +289,7 @@ wheels = [
 name = "rustdantist"
 version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ab/46/e421250e76e844de2893f5f0a69f12dbc0f57df1416d65dbda8fead9b033/rustdantist-0.5.0.tar.gz", hash = "sha256:ca10ab9bdeed37236efc112d79fa9eb2108d22283c08f4b3ca10e28b2ae806cf", size = 28310, upload-time = "2026-12-13T17:36:33.295Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/00/3c/1b47b6ce381028db22d7d009f6f179265ed3c3d7cf821b41e7ba274a38f3/rustdantist-0.5.0-cp311-cp311-macosx_10_12_x86_64.whl", hash = "sha256:0fea2492ec24fe2df1ed0e7a791806d3d733984e85036174fd4e2d7aa8fa1e4d", size = 289233, upload-time = "2026-12-13T17:35:18.874Z" },
     { url = "https://files.pythonhosted.org/packages/32/d3/e2a43272f49b7b065a55a2da12f2cf99ceb40ce78f7acc0201c69e41ebf5/rustdantist-0.5.0-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:21ad83f8ef53eeff1116a73d39ff1e8786d7537cf3d3d4adf83f3d1db4dbfe84", size = 275200, upload-time = "2026-12-13T17:35:21.81Z" },
@@ -326,6 +327,8 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/16/74/751cbf58607cf92b2fc8da9c882c6c5aa87ac4b8ac877893ffc1f5183d6a/rustdantist-0.5.0-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:fe833ddc76fbababa0746f3c7a48555c2cef026ee8d6f943a4bd0a00e8bb52c2", size = 272531, upload-time = "2026-12-13T17:36:25.386Z" },
     { url = "https://files.pythonhosted.org/packages/a4/a1/934002e9cb66e61baa4efb3016d4634ce7e0199fce6b5479dd2992899c05/rustdantist-0.5.0-cp315-cp315-win_amd64.whl", hash = "sha256:e8ab86197c9b12ee7ac1871d2330c1be8f51af039b8d3c4d4bf6a53a0852f520", size = 210233, upload-time = "2026-12-13T17:36:26.944Z" },
     { url = "https://files.pythonhosted.org/packages/84/1c/ac787d51d6c73b3faded34264b6ac45305b6958c4336aecff6b83ccb2760/rustdantist-0.5.0-cp315-cp315-win_arm64.whl", hash = "sha256:7ebe99156207a8b1e857bf11cdf2a6ec299d0dca201bae6f3a835f28657ace6d", size = 202148, upload-time = "2026-12-13T17:36:28.586Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/31/3e10d7ecd610d69ccd595fcc47d7a8494b491a3293737d1b354b7c4e2b70/rustdantist-0.5.0-cp315-cp315t-macosx_10_12_x86_64.whl", hash = "sha256:180a75881ce0ae13e13bc849ab97e8e1b9582cf50644570391d24833f1c14a39", size = 287353, upload-time = "2026-12-13T17:36:30.298Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/34/4b2b623bb18d3aec4a4141cb52f16e09267d0ac4f7cd0ba1ab63fa0b94cd/rustdantist-0.5.0-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:09a66befa8abf2cbb962cbd432d2b5710d0297f2d0ff56afb3f6f317db843b9e", size = 269445, upload-time = "2026-12-13T17:36:32.183Z" },
 ]
 
 [[package]]
