@@ -100,6 +100,9 @@ class DantistModel:
         return cls.from_dict(loads(data))
 
     def to_dict(self):
+        if _native.AVAILABLE:
+            return _native.dump(self)
+
         res = {}
         for field in self._fields():
             if (value := getattr(self, field.name, MISSING)) is MISSING:

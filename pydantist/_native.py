@@ -6,7 +6,7 @@ from types import NoneType, UnionType
 from typing import Annotated, Any, Union, get_args, get_origin
 
 from pydantist.config import MISSING, Config
-from pydantist.exceptions import ExtraFieldError, MissingFieldError, UnparseableError
+from pydantist.exceptions import ExtraFieldError, MissingFieldError, StrictError, UnparseableError
 from pydantist.format import _registry, format_value
 
 rs: Any = None
@@ -17,7 +17,7 @@ if not environ.get("PYDANTIST_NO_RUST"):
         pass
     else:
         # Spec format this module produces; an older or newer core is ignored
-        if rs.SCHEMA_VERSION != 4:
+        if rs.SCHEMA_VERSION != 5:
             rs = None
 
 AVAILABLE = rs is not None
@@ -59,10 +59,12 @@ def init(model_base: type) -> None:
     rs.setup(
         UnparseableError,
         _invalid_value,
+        StrictError,
         MissingFieldError,
         ExtraFieldError,
         loads,
-        resolve
+        resolve,
+        model_base
     )
 
 
@@ -76,14 +78,13 @@ def _python(tp: Any, config: Config) -> Any:
 
 def _spec(tp: Any, config: Config) -> tuple:
     """
-    Node for the core: (kind, type_name, strict, fallback, *args).
+    Node for the core: (kind, type_name, fallback, *args).
 
     The fallback is called only for value types the core has no rule for (e.g. Enum -> str),
     so registered converters always come from the Python rules.
     """
-    strict = bool(config.strict)
     if tp is Any:
-        return (rs.K_ANY, "Any", strict, None)
+        return (rs.K_ANY, "Any", None)
 
     origin, args = get_origin(tp), get_args(tp)
     if origin is Annotated:
@@ -94,41 +95,42 @@ def _spec(tp: Any, config: Config) -> tuple:
                 config = config | m
         return _spec(tp, config)
 
-    if strict:
-        # Strict rules live in format_value: the value must already be tp or its subclass
-        return _pyfunc(tp, config)
+    if origin is Union or origin is UnionType:
+        exact = tuple(a for a in args if a in _SCALARS)
+        options = tuple(_spec(a, config) for a in args)
+        return (rs.K_UNION, _name(tp), None, options, exact)
+
+    cls = origin or tp
+    if config.strict and isinstance(cls, type):
+        # Same rules as format_value: no converters, only the value's type and list/dict items
+        items: tuple = ()
+        if args and cls is list:
+            items = (_spec(args[0], config),)
+        elif args and cls is dict:
+            items = (_spec(args[0], config), _spec(args[1], config))
+        return (rs.K_STRICT, tp, None, cls, bool(config.strict_allow_subclasses), items)
 
     if tp in _SCALARS and _native_ok(tp):
-        return (getattr(rs, _SCALARS[tp]), _name(tp), strict, _python(tp, config))
+        return (getattr(rs, _SCALARS[tp]), _name(tp), _python(tp, config))
     if (tp is list or origin is list) and _native_ok(list):
         item = _spec(args[0] if args else Any, config)
-        return (rs.K_LIST, _name(tp), strict, _python(tp, config), item)
+        return (rs.K_LIST, _name(tp), _python(tp, config), item)
     if (tp is dict or origin is dict) and _native_ok(dict):
         key, value = args if args else (Any, Any)
         return (
             rs.K_DICT,
             _name(tp),
-            strict,
             _python(tp, config),
             _spec(key, config),
             _spec(value, config)
         )
-    if origin is Union or origin is UnionType:
-        exact = tuple(a for a in args if a in _SCALARS)
-        options = tuple(_spec(a, config) for a in args)
-        return (rs.K_UNION, _name(tp), strict, None, options, exact)
     if isinstance(tp, type) and issubclass(tp, _model_base):
-        return (rs.K_MODELREF, tp.__name__, strict, _python(tp, config), tp)
+        return (rs.K_MODELREF, tp.__name__, _python(tp, config), tp)
 
     # Everything else goes through the regular Python converters
-    return _pyfunc(tp, config)
-
-
-def _pyfunc(tp: Any, config: Config) -> tuple:
     return (
         rs.K_PYFUNC,
         _name(tp),
-        bool(config.strict),
         None,
         tp if isinstance(tp, type) else None,
         _python(tp, config)
@@ -153,7 +155,6 @@ def resolve(cls: Any) -> Any:
             (
                 rs.K_MODEL,
                 cls.__name__,
-                False,
                 None,
                 cls,
                 # (name, key, node, has_default, info for MissingFieldError)
@@ -168,7 +169,9 @@ def resolve(cls: Any) -> Any:
                     for f in fields
                 ),
                 bool(cls._config().forbid_extra),
-                _needs_setattr(cls, names)
+                _needs_setattr(cls, names),
+                # A nested instance of this class must be dumped by its own to_dict
+                cls.to_dict is not _model_base.to_dict
             )
         )
         type.__setattr__(cls, "_rs_validator", validator)
@@ -179,3 +182,7 @@ def resolve(cls: Any) -> Any:
 
 def lazy_from_dict(cls: Any, data: dict) -> Any:
     return resolve(cls).validate(data)
+
+
+def dump(obj: Any) -> dict:
+    return resolve(type(obj)).dump(obj)
