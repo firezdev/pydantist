@@ -186,6 +186,22 @@ def test_strict_checks_items_of_container_subclass() -> None:
         M.from_dict({"meta": OrderedDict(a="1")})
 
 
+def test_strict_returns_containers_as_is() -> None:
+    class M(DantistModel, config=Config(strict=True)):
+        tags: list[int]
+        meta: dict[str, int]
+
+    tags, meta = [1], {"a": 1}
+    got = M.from_dict({"tags": tags, "meta": meta})
+    assert got.tags is tags and got.meta is meta
+
+
+def test_strict_error_keeps_type() -> None:
+    with pytest.raises(StrictError) as exc:
+        StrictAddress.from_dict({"city": "a", "zip": "1"})
+    assert exc.value.typ is int
+
+
 def test_strict_error_message() -> None:
     with pytest.raises(StrictError) as exc:
         StrictAddress.from_dict({"city": "a", "zip": "1"})

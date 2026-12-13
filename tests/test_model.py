@@ -182,7 +182,7 @@ def test_custom_setattr_is_used() -> None:
 
 
 @pytest.mark.xfail(not RUST, reason="pure Python path checks only `in`, not that data is a dict", strict=True)
-@pytest.mark.parametrize("data", [[1], "zip", None])
+@pytest.mark.parametrize("data", [[1], "zip", None, '{"city": "a", "zip": 1}', b'{"city": "a", "zip": 1}'])
 def test_from_dict_requires_dict(data: Any) -> None:
     with pytest.raises(ValueError):
         Address.from_dict(data)
@@ -320,6 +320,38 @@ def test_to_dict_field_not_set() -> None:
     with pytest.raises(MissingFieldError) as exc:
         Profile(1).to_dict()
     assert exc.value.field.name == "tags"
+
+
+class TaggedAddress(Address):
+    tag: str
+
+
+class ShortAddress(Address):
+    def to_dict(self) -> dict:
+        return {"short": self.city}
+
+
+def test_to_dict_subclass_instance_uses_its_own_fields() -> None:
+    tagged = TaggedAddress.from_dict({"city": "a", "zip": 1, "tag": "t"})
+    profile = Profile.from_dict({**PROFILE, "address": tagged, "friends": [tagged]})
+    data = profile.to_dict()
+    assert data["address"] == data["friends"][0] == {"city": "a", "zip": 1, "tag": "t"}
+
+
+def test_to_dict_calls_overridden_to_dict_of_nested_model() -> None:
+    short = ShortAddress.from_dict({"city": "a", "zip": 1})
+    data = Profile.from_dict({**PROFILE, "address": short, "meta": {"x": short}}).to_dict()
+    assert data["address"] == data["meta"]["x"] == {"short": "a"}
+
+
+def test_to_dict_model_inside_any() -> None:
+    class M(DantistModel):
+        v: Any
+
+    address = Address.from_dict({"city": "a", "zip": 1})
+    assert M.from_dict({"v": [address, {"k": address}]}).to_dict() == {
+        "v": [{"city": "a", "zip": 1}, {"k": {"city": "a", "zip": 1}}]
+    }
 
 
 class Custom(DantistModel):
