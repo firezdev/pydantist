@@ -1,9 +1,10 @@
+import json
 from typing import Any, ClassVar
 
 import pytest
 from conftest import RUST, both
 
-from pydantist import DantistModel, MissingFieldError, UnparseableError
+from pydantist import A, DantistModel, Field, MissingFieldError, UnparseableError
 
 
 class Address(DantistModel):
@@ -201,12 +202,124 @@ def test_other_model_instance_for_model_field() -> None:
         User.from_dict({**DATA, "best": other})
 
 
-@pytest.mark.xfail(reason="default values are not supported yet", strict=True)
-def test_default_value_used_when_missing() -> None:
-    class WithDefault(DantistModel):
-        x: int = 5
+# ---------- default values ----------
 
-    assert WithDefault.from_dict({}).x == 5
+
+class WithDefaults(DantistModel):
+    required: str
+    x: int = 1
+    user_id: A[int, Field(alias="userId")] = 0
+
+
+class ChildDefaults(WithDefaults):
+    x: int = 2
+
+
+def test_default_value_used_when_missing() -> None:
+    for got in both(WithDefaults, {"required": "a"}):
+        assert (got.x, got.user_id) == (1, 0)
+        # Taken from the class, not stored in the instance
+        assert vars(got) == {"required": "a"}
+
+
+def test_given_value_replaces_default() -> None:
+    for got in both(WithDefaults, {"required": "a", "x": "5", "userId": "7"}):
+        assert (got.x, got.user_id) == (5, 7)
+
+
+def test_subclass_overrides_default() -> None:
+    for got in both(ChildDefaults, {"required": "a"}):
+        assert got.x == 2
+
+
+def test_field_without_default_still_required() -> None:
+    for got in both(WithDefaults, {"x": 1}):
+        assert isinstance(got, MissingFieldError)
+        assert got.field.name == "required"
+
+
+def test_property_is_not_a_default() -> None:
+    class WithProp(DantistModel):
+        __slots__ = ("_v",)
+        v: int
+
+        @property
+        def v(self) -> int:
+            return self._v
+
+        @v.setter
+        def v(self, value: int) -> None:
+            self._v = value
+
+    with pytest.raises(MissingFieldError):
+        WithProp.from_dict({})
+
+
+# ---------- to_dict ----------
+
+
+class Profile(DantistModel):
+    user_id: A[int, Field(alias="userId")]
+    active: bool = False
+    score: int = 0
+    tags: list[str]
+    meta: dict[str, Address]
+    address: Address
+    friends: list[Address]
+
+    def __init__(self, user_id: int) -> None:
+        self.user_id = user_id
+
+
+PROFILE = {
+    "userId": "1",
+    "tags": ["a"],
+    "meta": {"home": {"city": "c", "zip": "3"}},
+    "address": {"city": "P", "zip": "1"},
+    "friends": [{"city": "Q", "zip": 2}],
+}
+
+
+def test_to_dict() -> None:
+    assert Profile.from_dict(PROFILE).to_dict() == {
+        "userId": 1,
+        "active": False,
+        "score": 0,
+        "tags": ["a"],
+        "meta": {"home": {"city": "c", "zip": 3}},
+        "address": {"city": "P", "zip": 1},
+        "friends": [{"city": "Q", "zip": 2}],
+    }
+
+
+def test_to_dict_round_trip() -> None:
+    data = Profile.from_dict(PROFILE).to_dict()
+    assert Profile.from_dict(data).to_dict() == data
+    assert Profile.from_json(json.dumps(data)).to_dict() == data
+
+
+def test_to_dict_copies_containers() -> None:
+    profile = Profile.from_dict(PROFILE)
+    data = profile.to_dict()
+    data["tags"].append("x")
+    data["friends"].clear()
+    assert profile.tags == ["a"]
+    assert len(profile.friends) == 1
+
+
+def test_to_dict_keeps_other_values() -> None:
+    value = object()
+
+    class M(DantistModel):
+        v: Any
+
+    assert M.from_dict({"v": value}).to_dict()["v"] is value
+
+
+def test_to_dict_field_not_set() -> None:
+    with pytest.raises(MissingFieldError) as exc:
+        Profile(1).to_dict()
+    assert exc.value.field.name == "tags"
 
 
 class Custom(DantistModel):
