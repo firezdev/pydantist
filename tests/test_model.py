@@ -4,7 +4,14 @@ from typing import Any, ClassVar
 import pytest
 from conftest import RUST, both
 
-from pydantist import A, DantistModel, Field, MissingFieldError, UnparseableError
+from pydantist import (
+    A,
+    Config,
+    DantistModel,
+    Field,
+    MissingFieldError,
+    UnparseableError,
+)
 
 
 class Address(DantistModel):
@@ -253,6 +260,87 @@ def test_property_is_not_a_default() -> None:
 
     with pytest.raises(MissingFieldError):
         WithProp.from_dict({})
+
+
+# ---------- default factories ----------
+
+# rustdantist 0.5 skips such fields only by has_default, so a mutable default is required there
+NEEDS_CORE_FACTORY = pytest.mark.xfail(RUST, reason="Rust core calls field factories from schema 6", strict=True)
+
+
+class WithMutable(DantistModel):
+    tags: list[str] = []  # noqa: RUF012
+    meta: dict[str, list[int]] = {"a": []}  # noqa: RUF012
+    seen: set[int] = set()  # noqa: RUF012
+    point: tuple[int, int] = (0, 0)
+    log: ClassVar[list[str]] = []
+
+
+@NEEDS_CORE_FACTORY
+def test_mutable_default_copied_for_each_instance() -> None:
+    for a, b in zip(both(WithMutable, {}), both(WithMutable, {})):
+        a.tags.append("x")
+        a.meta["a"].append(1)
+        a.seen.add(1)
+        assert (b.tags, b.meta, b.seen) == ([], {"a": []}, set())
+    assert (WithMutable.tags, WithMutable.meta, WithMutable.seen) == ([], {"a": []}, set())
+
+
+@NEEDS_CORE_FACTORY
+def test_mutable_default_stored_in_instance() -> None:
+    for got in both(WithMutable, {}):
+        assert set(vars(got)) == {"tags", "meta", "seen"}
+        # Hashable defaults are immutable and still come from the class
+        assert got.point == (0, 0)
+
+
+def test_given_value_replaces_mutable_default() -> None:
+    class M(DantistModel):
+        tags: list[int] = []  # noqa: RUF012
+        meta: dict[str, int] = {"a": 1}  # noqa: RUF012
+
+    for got in both(M, {"tags": ["1"], "meta": {}}):
+        assert (got.tags, got.meta) == ([1], {})
+
+
+def test_class_var_is_not_copied() -> None:
+    assert "log" not in {f.name for f in WithMutable._fields()}
+
+
+def test_auto_field_factory_off_keeps_class_default() -> None:
+    class Shared(DantistModel, config=Config(auto_field_factory=False)):
+        tags: list[str] = []  # noqa: RUF012
+
+    for got in both(Shared, {}):
+        assert got.tags is Shared.tags
+
+
+@NEEDS_CORE_FACTORY
+def test_mutable_default_in_to_dict() -> None:
+    class M(DantistModel):
+        tags: list[str] = []  # noqa: RUF012
+
+    got = M.from_dict({})
+    got.tags.append("x")
+    assert M.from_dict({}).to_dict() == {"tags": []}
+    assert got.to_dict() == {"tags": ["x"]}
+
+
+@pytest.mark.xfail(reason="_fields does not read FieldConfig.default_factory yet", strict=True)
+def test_explicit_default_factory() -> None:
+    calls = []
+
+    def make() -> list[int]:
+        calls.append(1)
+        return [len(calls)]
+
+    class M(DantistModel):
+        ids: A[list[int], Field(default_factory=make)]
+
+    assert M.from_dict({}).ids == [1]
+    assert M.from_dict({}).ids == [2]
+    assert M.from_dict({"ids": ["7"]}).ids == [7]
+    assert len(calls) == 2
 
 
 # ---------- to_dict ----------
