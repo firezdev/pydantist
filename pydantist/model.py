@@ -1,4 +1,5 @@
-from functools import cache
+from copy import deepcopy
+from functools import cache, partial
 from json import loads
 from typing import Annotated, Any, ClassVar, Self, get_args, get_origin, get_type_hints
 
@@ -36,18 +37,31 @@ class DantistModel:
             if typ is ClassVar or origin is ClassVar:
                 continue
 
-            key, config = name, cls._config()
+            config = cls._config()
+            field_config = FieldConfig()
             if origin is Annotated:
                 typ, *meta = get_args(typ)
-                # All Config entries apply in order, e.g. Strict[Ms[datetime]]
                 for m in meta:
                     if isinstance(m, Config):
                         config = config | m
                     elif isinstance(m, FieldConfig):
-                        key = m.alias or key
+                        field_config = field_config | m
+
+            default = cls._defaults().get(name, MISSING)
+            default_factory = None
+            if config.auto_field_factory and type(default).__hash__ is None:
+                default_factory = partial(deepcopy, default)
+                default = MISSING
 
             fields.append(
-                Field(name, key, typ, config, cls._defaults().get(name, MISSING))
+                Field(
+                    name,
+                    field_config.alias or name,
+                    typ,
+                    config,
+                    default,
+                    default_factory
+                )
             )
 
         return tuple(fields)
@@ -82,6 +96,9 @@ class DantistModel:
         for field in instance._fields():
             if field.key not in data:
                 if field.default is not MISSING:
+                    continue
+                if field.default_factory:
+                    setattr(instance, field.name, field.default_factory())
                     continue
                 raise MissingFieldError(field)
             setattr(
