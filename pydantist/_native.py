@@ -163,7 +163,8 @@ def resolve(cls: Any) -> Any:
                         f.name,
                         f.key,
                         _spec(f.type, f.config),
-                        f.default is not MISSING,
+                        # Field factories run only in pure Python for now: the core leaves such a field to the class attribute
+                        f.default is not MISSING or f.default_factory is not None,
                         f
                     )
                     for f in fields
