@@ -2,7 +2,7 @@ import json
 from typing import Any, ClassVar
 
 import pytest
-from conftest import RUST, both
+from conftest import both
 
 from pydantist import (
     A,
@@ -263,10 +263,6 @@ def test_property_is_not_a_default() -> None:
 
 # ---------- default factories ----------
 
-# rustdantist 0.5 skips such fields only by has_default, so a mutable default is required there
-NEEDS_CORE_FACTORY = pytest.mark.xfail(RUST, reason="Rust core calls field factories from schema 6", strict=True)
-
-
 class WithMutable(DantistModel):
     tags: list[str] = []  # noqa: RUF012
     meta: dict[str, list[int]] = {"a": []}  # noqa: RUF012
@@ -275,7 +271,6 @@ class WithMutable(DantistModel):
     log: ClassVar[list[str]] = []
 
 
-@NEEDS_CORE_FACTORY
 def test_mutable_default_copied_for_each_instance() -> None:
     for a, b in zip(both(WithMutable, {}), both(WithMutable, {})):
         a.tags.append("x")
@@ -285,7 +280,6 @@ def test_mutable_default_copied_for_each_instance() -> None:
     assert (WithMutable.tags, WithMutable.meta, WithMutable.seen) == ([], {"a": []}, set())
 
 
-@NEEDS_CORE_FACTORY
 def test_mutable_default_stored_in_instance() -> None:
     for got in both(WithMutable, {}):
         assert set(vars(got)) == {"tags", "meta", "seen"}
@@ -314,7 +308,6 @@ def test_auto_field_factory_off_keeps_class_default() -> None:
         assert got.tags is Shared.tags
 
 
-@NEEDS_CORE_FACTORY
 def test_mutable_default_in_to_dict() -> None:
     class M(DantistModel):
         tags: list[str] = []  # noqa: RUF012
@@ -325,7 +318,6 @@ def test_mutable_default_in_to_dict() -> None:
     assert got.to_dict() == {"tags": ["x"]}
 
 
-@NEEDS_CORE_FACTORY
 def test_explicit_default_factory() -> None:
     calls = []
 
@@ -342,7 +334,6 @@ def test_explicit_default_factory() -> None:
     assert len(calls) == 2
 
 
-@pytest.mark.xfail(reason="from_dict checks the class default before default_factory", strict=True)
 def test_explicit_factory_wins_over_class_default() -> None:
     class M(DantistModel):
         ids: A[list[int], Field(default_factory=lambda: [1])] = []  # noqa: RUF012

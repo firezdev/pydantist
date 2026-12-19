@@ -17,7 +17,7 @@ if not environ.get("PYDANTIST_NO_RUST"):
         pass
     else:
         # Spec format this module produces; an older or newer core is ignored
-        if rs.SCHEMA_VERSION != 5:
+        if rs.SCHEMA_VERSION != 6:
             rs = None
 
 AVAILABLE = rs is not None
@@ -158,14 +158,14 @@ def resolve(cls: Any) -> Any:
                 cls.__name__,
                 None,
                 cls,
-                # (name, key, node, has_default, info for MissingFieldError)
+                # (name, key, node, has_default, factory, info for MissingFieldError)
                 tuple(
                     (
                         f.name,
                         f.key,
                         _spec(f.type, f.config),
-                        # Field factories run only in pure Python for now: the core leaves such a field to the class attribute
-                        f.default is not MISSING or f.default_factory is not None,
+                        f.default is not MISSING,
+                        f.default_factory,
                         f
                     )
                     for f in fields
