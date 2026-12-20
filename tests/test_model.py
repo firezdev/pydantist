@@ -450,11 +450,66 @@ class Custom(DantistModel):
         return instance
 
 
-@pytest.mark.xfail(RUST, reason="Rust core replaces an overridden from_dict and skips it in from_json", strict=True)
 def test_overridden_from_dict_is_kept() -> None:
     assert Custom.from_dict({"x": 1}).x == 2
     assert Custom.from_json('{"x": 1}').x == 2
     assert Custom.from_dict({"x": 1}).x == 2
+
+
+class CustomChild(Custom):
+    y: int = 0
+
+
+def test_overridden_from_dict_is_inherited() -> None:
+    for got in both(CustomChild, {"x": 1, "y": "3"}):
+        assert type(got) is CustomChild
+        assert (got.x, got.y) == (2, 3)
+
+
+class Plain(DantistModel):
+    x: int
+
+
+def test_super_from_dict_builds_subclass() -> None:
+    # The parent's from_dict is already in use before the subclass appears
+    assert Plain.from_dict({"x": 1}).x == 1
+
+    class Doubled(Plain):
+        @classmethod
+        def from_dict(cls, data: dict) -> "Doubled":
+            return super().from_dict({**data, "x": data["x"] * 2})
+
+    for got in both(Doubled, {"x": 1}):
+        assert type(got) is Doubled
+        assert got.x == 2
+    assert type(Plain.from_dict({"x": 1})) is Plain
+
+
+class HoldsCustom(DantistModel):
+    one: Custom
+    many: list[Custom]
+
+
+def test_nested_model_uses_overridden_from_dict() -> None:
+    for got in both(HoldsCustom, {"one": {"x": 1}, "many": [{"x": 2}]}):
+        assert (got.one.x, got.many[0].x) == (2, 4)
+
+
+class FromDictMixin:
+    @classmethod
+    def from_dict(cls, data: dict) -> Any:
+        instance = super().from_dict(data)  # type: ignore[misc]
+        instance.x += 100
+        return instance
+
+
+class WithMixin(FromDictMixin, DantistModel):
+    x: int
+
+
+def test_from_dict_from_mixin() -> None:
+    for got in both(WithMixin, {"x": 1}):
+        assert got.x == 101
 
 
 def test_invalid_json() -> None:
