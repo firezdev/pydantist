@@ -86,7 +86,7 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
     """
     src = type(v)
 
-    if dst is Any or src is dst:
+    if dst is Any or dst is object or src is dst:
         return v
 
     full_dst = dst
