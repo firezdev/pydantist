@@ -83,8 +83,9 @@ def _spec(tp: Any, config: Config) -> tuple:
     The fallback is called only for value types the core has no rule for (e.g. Enum -> str),
     so registered converters always come from the Python rules.
     """
-    if tp is Any:
-        return (rs.K_ANY, "Any", None)
+    if tp is Any or tp is object:
+        # Every value is an object, like in format_value
+        return (rs.K_ANY, _name(tp), None)
 
     origin, args = get_origin(tp), get_args(tp)
     if origin is Annotated:
