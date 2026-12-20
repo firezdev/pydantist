@@ -24,10 +24,16 @@ class DantistModel:
         if cls._custom_from_dict:
             # super().from_dict() must build cls: parent models keep the lazy classmethod instead of their own validator
             for base in cls.__mro__[1:]:
-                if issubclass(base, DantistModel) and base is not DantistModel and not base._custom_from_dict:
+                if (
+                    issubclass(base, DantistModel)
+                    and base is not DantistModel
+                    and not base._custom_from_dict
+                ):
                     type.__setattr__(base, "_keep_lazy_from_dict", True)
                     if _native.AVAILABLE:
-                        type.__setattr__(base, "from_dict", classmethod(_native.lazy_from_dict))
+                        type.__setattr__(
+                            base, "from_dict", classmethod(_native.lazy_from_dict)
+                        )
 
         mro_config = Config()
         for base in reversed(cls.__mro__[1:]):
@@ -66,6 +72,8 @@ class DantistModel:
                 and type(default).__hash__ is None
             ):
                 default_factory = partial(deepcopy, default)
+
+            if default_factory is not None:
                 default = MISSING
 
             fields.append(
