@@ -331,6 +331,17 @@ def test_any_keeps_value() -> None:
         assert got.v is value
 
 
+@pytest.mark.parametrize("value", [1, "a", [1], {"k": 1}, None, Color.RED, object()])
+def test_object_accepts_anything(value: Any) -> None:
+    assert parse(object, value) is value
+    assert parse(list[object], [value])[0] is value
+
+
+def test_object_from_json() -> None:
+    for got in both(model(object), {"v": [1, "a"]}):
+        assert got.v == [1, "a"]
+
+
 def test_not_a_class_annotation() -> None:
     from typing import Literal
 

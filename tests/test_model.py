@@ -342,6 +342,15 @@ def test_explicit_default_factory() -> None:
     assert len(calls) == 2
 
 
+@pytest.mark.xfail(reason="from_dict checks the class default before default_factory", strict=True)
+def test_explicit_factory_wins_over_class_default() -> None:
+    class M(DantistModel):
+        ids: A[list[int], Field(default_factory=lambda: [1])] = []  # noqa: RUF012
+
+    for got in both(M, {}):
+        assert got.ids == [1]
+
+
 # ---------- to_dict ----------
 
 

@@ -202,6 +202,16 @@ def test_strict_error_keeps_type() -> None:
     assert exc.value.typ is int
 
 
+def test_strict_object_accepts_anything() -> None:
+    class M(DantistModel, config=Config(strict=True)):
+        v: object
+        items: list[object]
+
+    for value in (1, "a", [1], None):
+        got = M.from_dict({"v": value, "items": [value]})
+        assert got.v is value and got.items[0] is value
+
+
 def test_strict_error_message() -> None:
     with pytest.raises(StrictError) as exc:
         StrictAddress.from_dict({"city": "a", "zip": "1"})
