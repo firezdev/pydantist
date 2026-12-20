@@ -38,8 +38,10 @@ print(user.active)  # False
 ## Key features
  - Set your own **`__init__`** - pydantist doesn't touch it
  - Typed containers - `list[int]` / `dict[str, float]`, nested like `list[list[int]]`
+ - Strict mode, field aliases, default values and `to_dict`
  - Custom converters registry - you can easily add your own type
- - Lightweight and zero dependencies - whole lib size is less than 10 KB
+ - Lightweight and zero dependencies - the whole lib is about 11 KB
+ - Optional Rust core for speed - `pydantist[rust]`
 
 ## Custom converters
 
@@ -94,6 +96,121 @@ print(theme.background.r)  # 30
 print(theme.overlay.a)  # 128
 ```
 
+## Config
+
+Model options are set with `Config` in the class header. A subclass inherits its parent's config and can change part of it.
+
+```py
+from pydantist import Config, DantistModel
+
+
+class User(DantistModel, config=Config(strict=True, forbid_extra=True)):
+    name: str
+    age: int
+
+
+User.from_dict({"name": "Bob", "age": 30})    # ok
+User.from_dict({"name": "Bob", "age": "30"})  # StrictError: no conversions in strict mode
+User.from_dict({"name": "Bob", "age": 30, "admin": True})  # ExtraFieldError
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `strict` | `False` | No conversions: a value must already have the field's type. Items of `list` and `dict` are checked too |
+| `strict_allow_subclasses` | `False` | With `strict`, also accept subclasses of the field's type, e.g. `bool` for `int` |
+| `forbid_extra` | `False` | Raise `ExtraFieldError` for keys the model doesn't have |
+| `auto_field_factory` | `True` | Give every instance its own copy of a mutable default, see [Default values](#default-values) |
+
+A single field can have its own config with `A` (short for `typing.Annotated`):
+
+```py
+from pydantist import A, Config, DantistModel
+
+
+class Order(DantistModel):
+    id: A[int, Config(strict=True)]  # strict only for this field
+    amount: float                    # "9.99" is still converted
+
+
+Order.from_dict({"id": 1, "amount": "9.99"}).amount  # 9.99
+```
+
+## Field aliases
+
+Use `Field` when the key in the data differs from the attribute name:
+
+```py
+from pydantist import A, DantistModel, Field
+
+
+class User(DantistModel):
+    user_id: A[int, Field("userId")]   # same as Field(alias="userId")
+
+
+user = User.from_dict({"userId": "7"})
+print(user.user_id)    # 7
+print(user.to_dict())  # {'userId': 7}
+```
+
+## Default values
+
+A class attribute is the default for a field that is missing from the data:
+
+```py
+from pydantist import A, DantistModel, Field
+
+
+class Post(DantistModel):
+    title: str
+    draft: bool = True
+    tags: list[str] = []
+    views: A[list[int], Field(default_factory=lambda: [0])]
+
+
+post = Post.from_dict({"title": "Hello"})
+print(post.draft, post.tags, post.views)  # True [] [0]
+```
+
+Mutable defaults (`list`, `dict`, `set` and other unhashable values) are copied for every instance,
+so `post.tags.append(...)` never changes another post. Turn it off with `Config(auto_field_factory=False)`.
+`Field(default_factory=...)` calls the function for every instance; linters such as ruff (`RUF012`)
+don't warn about it, unlike `tags: list[str] = []`.
+
+Defaults are used only by `from_dict` and `from_json`. Your own `__init__` sets fields itself.
+
+## Serialization
+
+`to_dict()` returns a dict with the same keys `from_dict` reads (aliases included).
+Nested models become dicts, lists and dicts are copied:
+
+```py
+from pydantist import DantistModel
+
+
+class Address(DantistModel):
+    city: str
+
+
+class User(DantistModel):
+    name: str
+    address: Address
+
+
+user = User.from_json('{"name": "Bob", "address": {"city": "Paris"}}')
+print(user.to_dict())  # {'name': 'Bob', 'address': {'city': 'Paris'}}
+```
+
+## Errors
+
+| Exception | Base | Raised when |
+|---|---|---|
+| `UnparseableError` | `ValueError` | A value can't be converted to the field's type |
+| `StrictError` | `UnparseableError` | A value has a wrong type in strict mode |
+| `MissingFieldError` | `KeyError` | A required field is missing from the data, or is not set in `to_dict` |
+| `ExtraFieldError` | `KeyError` | The data has unknown keys and `forbid_extra` is on |
+
+A converter that gets a wrong value, e.g. `"abc"` for `int`, raises a plain `ValueError`.
+
 ## Installation
 Requires Python 3.11+.
 
@@ -107,8 +224,18 @@ uv add pydantist
 pip install pydantist
 ```
 
+### Rust core
+The optional [rustdantist](https://github.com/firezdev/rustdantist) core validates the same models several times faster.
+Nothing changes in your code: pydantist uses it when it is installed.
+```bash
+uv add "pydantist[rust]"
+```
+Set `PYDANTIST_NO_RUST=1` to turn the core off.
+
 ## Roadmap
- - [ ] `to_dict`
+ - [x] `to_dict`
+ - [x] Strict mode
+ - [ ] `to_json`
+ - [ ] `set` and `tuple` fields
  - [ ] Custom field validators/serializers (like pydantic)
- - [ ] Format modes (strict/lossy)
  - [ ] Extended and meaningful exceptions
