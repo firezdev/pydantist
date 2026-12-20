@@ -188,10 +188,9 @@ def test_custom_setattr_is_used() -> None:
     assert Logged.log == ["x"]
 
 
-@pytest.mark.xfail(not RUST, reason="pure Python path checks only `in`, not that data is a dict", strict=True)
 @pytest.mark.parametrize("data", [[1], "zip", None, '{"city": "a", "zip": 1}', b'{"city": "a", "zip": 1}'])
 def test_from_dict_requires_dict(data: Any) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(UnparseableError):
         Address.from_dict(data)
 
 
@@ -326,7 +325,7 @@ def test_mutable_default_in_to_dict() -> None:
     assert got.to_dict() == {"tags": ["x"]}
 
 
-@pytest.mark.xfail(reason="_fields does not read FieldConfig.default_factory yet", strict=True)
+@NEEDS_CORE_FACTORY
 def test_explicit_default_factory() -> None:
     calls = []
 
