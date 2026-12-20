@@ -86,6 +86,9 @@ class DantistModel:
 
     @classmethod
     def from_dict(cls, data: dict) -> Self:
+        if not isinstance(data, dict):
+            raise UnparseableError(data, cls)
+
         if cls._config().forbid_extra:
             keys = cls._keys()
             if extra := [k for k in data if k not in keys]:
