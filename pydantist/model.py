@@ -48,7 +48,7 @@ class DantistModel:
                         field_config = field_config | m
 
             default = cls._defaults().get(name, MISSING)
-            default_factory = None
+            default_factory = field_config.default_factory
             if config.auto_field_factory and type(default).__hash__ is None:
                 default_factory = partial(deepcopy, default)
                 default = MISSING
