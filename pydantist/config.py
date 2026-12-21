@@ -21,6 +21,7 @@ class Config(_BaseConfig):
     strict: bool | None = None
     strict_allow_subclasses: bool | None = None
     auto_field_factory: bool | None = None
+    alias_factory: Callable[[str], str] | None = None
 
 
 @dataclass(frozen=True)

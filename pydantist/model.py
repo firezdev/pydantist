@@ -9,7 +9,7 @@ from typing import (
     final,
     get_args,
     get_origin,
-    get_type_hints,
+    get_type_hints
 )
 
 from pydantist import UnparseableError, _native
@@ -69,16 +69,14 @@ class DantistModel:
             if default_factory is not None:
                 default = MISSING
 
-            fields.append(
-                Field(
-                    name,
-                    field_config.alias or name,
-                    typ,
-                    config,
-                    default,
-                    default_factory
-                )
-            )
+            if field_config.alias:
+                key = field_config.alias
+            elif config.alias_factory:
+                key = config.alias_factory(name)
+            else:
+                key = name
+
+            fields.append(Field(name, key, typ, config, default, default_factory))
 
         return tuple(fields)
 
