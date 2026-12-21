@@ -14,6 +14,7 @@ from pydantist import (
     StrictError,
     UnparseableError,
 )
+from pydantist.alias_factories import to_camel, to_pascal
 
 T = TypeVar("T")
 Strict = Annotated[T, Config(strict=True)]
@@ -378,3 +379,131 @@ def test_alias_inherited() -> None:
 
     got = Child.from_dict({"userName": "a", "age": 1, "extra": None})
     assert got.user_name == "a"
+
+
+# ---------- alias factory ----------
+
+
+@pytest.mark.parametrize(
+    ("name", "camel", "pascal"),
+    [
+        ("id", "id", "Id"),
+        ("user_id", "userId", "UserId"),
+        ("created_at_utc", "createdAtUtc", "CreatedAtUtc"),
+        ("http_URL", "httpURL", "HttpURL"),
+    ],
+)
+def test_case_functions(name: str, camel: str, pascal: str) -> None:
+    assert to_camel(name) == camel
+    assert to_pascal(name) == pascal
+
+
+class Camel(DantistModel, config=Config(alias_factory=to_camel, forbid_extra=True)):
+    user_id: int
+    created_at: str = ""
+
+
+def test_alias_factory_reads_generated_keys() -> None:
+    for got in both(Camel, {"userId": "1", "createdAt": "now"}):
+        assert (got.user_id, got.created_at) == (1, "now")
+
+
+def test_alias_factory_field_name_is_extra() -> None:
+    for got in both(Camel, {"userId": 1, "user_id": 2}):
+        assert isinstance(got, ExtraFieldError)
+        assert got.fields == ["user_id"]
+
+
+def test_alias_factory_missing_reports_generated_key() -> None:
+    for got in both(Camel, {}):
+        assert isinstance(got, MissingFieldError)
+        assert str(got) == "Missing required field 'userId'"
+        assert got.field.name == "user_id"
+
+
+def test_alias_factory_to_dict() -> None:
+    got = Camel.from_dict({"userId": 1})
+    assert got.to_dict() == {"userId": 1, "createdAt": ""}
+    assert Camel.from_dict(got.to_dict()).user_id == 1
+
+
+def test_alias_factory_gets_field_name() -> None:
+    class M(DantistModel, config=Config(alias_factory=str.upper)):
+        a_b: int
+
+    for got in both(M, {"A_B": 1}):
+        assert got.a_b == 1
+
+
+def test_explicit_alias_wins_over_factory() -> None:
+    class M(DantistModel, config=Config(alias_factory=to_camel)):
+        user_id: A[int, Field("uid")]
+        user_name: str
+
+    for got in both(M, {"uid": 1, "userName": "a"}):
+        assert (got.user_id, got.user_name) == (1, "a")
+
+
+def test_alias_factory_on_one_field() -> None:
+    class M(DantistModel):
+        user_id: A[int, Config(alias_factory=to_camel)]
+        user_name: str
+
+    for got in both(M, {"userId": 1, "user_name": "a"}):
+        assert (got.user_id, got.user_name) == (1, "a")
+
+
+def test_alias_factory_inherited() -> None:
+    class Child(Camel):
+        last_seen: int = 0
+
+    for got in both(Child, {"userId": 1, "lastSeen": 2}):
+        assert (got.user_id, got.last_seen) == (1, 2)
+
+
+def test_alias_factory_overridden_in_subclass() -> None:
+    class Child(Camel, config=Config(alias_factory=to_pascal)):
+        pass
+
+    for got in both(Child, {"UserId": 1}):
+        assert got.user_id == 1
+    # The parent keeps its own keys
+    assert Camel.from_dict({"userId": 1}).user_id == 1
+
+
+def test_alias_factory_disabled_in_subclass() -> None:
+    # None means "not set" and keeps the parent's factory, an identity function turns it off
+    class Child(Camel, config=Config(alias_factory=str)):
+        pass
+
+    for got in both(Child, {"user_id": 1}):
+        assert got.user_id == 1
+
+
+def test_alias_factory_from_base_class() -> None:
+    class Base(DantistModel, config=Config(alias_factory=to_camel)):
+        pass
+
+    class Inner(Base):
+        zip_code: int
+
+    class Outer(Base):
+        home_address: Inner
+        old_addresses: list[Inner]
+
+    data = {"homeAddress": {"zipCode": 1}, "oldAddresses": [{"zipCode": 2}]}
+    for got in both(Outer, data):
+        assert got.home_address.zip_code == 1
+        assert got.old_addresses[0].zip_code == 2
+        assert got.to_dict() == data
+
+
+def test_nested_model_keeps_its_own_keys() -> None:
+    class Inner(DantistModel):
+        zip_code: int
+
+    class Outer(DantistModel, config=Config(alias_factory=to_camel)):
+        home_address: Inner
+
+    for got in both(Outer, {"homeAddress": {"zip_code": 1}}):
+        assert got.home_address.zip_code == 1
