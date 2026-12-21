@@ -441,75 +441,70 @@ def test_to_dict_model_inside_any() -> None:
     }
 
 
-class Custom(DantistModel):
-    x: int
+def test_from_dict_cant_be_overridden() -> None:
+    with pytest.raises(TypeError, match="from_dict"):
 
-    @classmethod
-    def from_dict(cls, data: dict) -> "Custom":
-        instance = super().from_dict({**data, "x": data["x"] * 2})
-        return instance
-
-
-def test_overridden_from_dict_is_kept() -> None:
-    assert Custom.from_dict({"x": 1}).x == 2
-    assert Custom.from_json('{"x": 1}').x == 2
-    assert Custom.from_dict({"x": 1}).x == 2
+        class M(DantistModel):
+            @classmethod
+            def from_dict(cls, data: dict) -> Any:  # ty: ignore[override-of-final-method]
+                return super().from_dict(data)
 
 
-class CustomChild(Custom):
-    y: int = 0
+def test_from_json_cant_be_overridden() -> None:
+    with pytest.raises(TypeError, match="from_json"):
+
+        class M(DantistModel):
+            @classmethod
+            def from_json(cls, data: str | bytes) -> Any:  # ty: ignore[override-of-final-method]
+                return super().from_json(data)
 
 
-def test_overridden_from_dict_is_inherited() -> None:
-    for got in both(CustomChild, {"x": 1, "y": "3"}):
-        assert type(got) is CustomChild
-        assert (got.x, got.y) == (2, 3)
+def test_override_in_subclass_is_forbidden() -> None:
+    with pytest.raises(TypeError, match="from_dict"):
+
+        class M(Address):
+            @classmethod
+            def from_dict(cls, data: dict) -> Any:  # ty: ignore[override-of-final-method]
+                return super().from_dict(data)
 
 
-class Plain(DantistModel):
-    x: int
-
-
-def test_super_from_dict_builds_subclass() -> None:
-    # The parent's from_dict is already in use before the subclass appears
-    assert Plain.from_dict({"x": 1}).x == 1
-
-    class Doubled(Plain):
+def test_override_from_mixin_is_forbidden() -> None:
+    class Mixin:
         @classmethod
-        def from_dict(cls, data: dict) -> "Doubled":
-            return super().from_dict({**data, "x": data["x"] * 2})
+        def from_dict(cls, data: dict) -> Any:
+            return super().from_dict(data)  # ty: ignore[missing-attribute]
 
-    for got in both(Doubled, {"x": 1}):
-        assert type(got) is Doubled
-        assert got.x == 2
-    assert type(Plain.from_dict({"x": 1})) is Plain
+    with pytest.raises(TypeError, match="from_dict"):
 
-
-class HoldsCustom(DantistModel):
-    one: Custom
-    many: list[Custom]
+        class M(Mixin, DantistModel):
+            x: int
 
 
-def test_nested_model_uses_overridden_from_dict() -> None:
-    for got in both(HoldsCustom, {"one": {"x": 1}, "many": [{"x": 2}]}):
-        assert (got.one.x, got.many[0].x) == (2, 4)
+def test_mixin_after_model_is_allowed() -> None:
+    class Mixin:
+        @classmethod
+        def from_dict(cls, data: dict) -> Any:
+            raise AssertionError
+
+    class M(DantistModel, Mixin):
+        x: int
+
+    for got in both(M, {"x": 1}):
+        assert type(got) is M
+        assert got.x == 1
 
 
-class FromDictMixin:
-    @classmethod
-    def from_dict(cls, data: dict) -> Any:
-        instance = super().from_dict(data)  # type: ignore[misc]
-        instance.x += 100
-        return instance
+def test_subclass_builds_own_instances() -> None:
+    # The parent's validator is already built before the subclass appears
+    assert type(Address.from_dict({"city": "a", "zip": 1})) is Address
 
+    class Child(Address):
+        extra: int = 0
 
-class WithMixin(FromDictMixin, DantistModel):
-    x: int
-
-
-def test_from_dict_from_mixin() -> None:
-    for got in both(WithMixin, {"x": 1}):
-        assert got.x == 101
+    for got in both(Child, {"city": "a", "zip": 1, "extra": 2}):
+        assert type(got) is Child
+        assert got.extra == 2
+    assert type(Address.from_dict({"city": "a", "zip": 1})) is Address
 
 
 def test_invalid_json() -> None:

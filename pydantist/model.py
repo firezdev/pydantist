@@ -1,7 +1,16 @@
 from copy import deepcopy
 from functools import cache, partial
 from json import loads
-from typing import Annotated, Any, ClassVar, Self, get_args, get_origin, get_type_hints
+from typing import (
+    Annotated,
+    Any,
+    ClassVar,
+    Self,
+    final,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 from pydantist import UnparseableError, _native
 from pydantist.config import DEFAULT_CONFIG, MISSING, Config, Field, FieldConfig
@@ -11,29 +20,13 @@ from pydantist.format import allow_inherit, format_value, register
 
 class DantistModel:
     pydantist_config: ClassVar[Config] = Config()
-    # from_dict is defined by the user in this class, a parent or a mixin
-    _custom_from_dict: ClassVar[bool] = False
 
     def __init_subclass__(cls, config: Config | None = None, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
-        type.__setattr__(cls, "_custom_from_dict", _has_custom_from_dict(cls))
+        _forbid_override(cls, "from_dict", "from_json")
         # own from_dict per model: rust backend replaces it with the compiled validator, and a subclass must not inherit its parent's one
-        if _native.AVAILABLE and not cls._custom_from_dict:
+        if _native.AVAILABLE:
             type.__setattr__(cls, "from_dict", classmethod(_native.lazy_from_dict))
-
-        if cls._custom_from_dict:
-            # super().from_dict() must build cls: parent models keep the lazy classmethod instead of their own validator
-            for base in cls.__mro__[1:]:
-                if (
-                    issubclass(base, DantistModel)
-                    and base is not DantistModel
-                    and not base._custom_from_dict
-                ):
-                    type.__setattr__(base, "_keep_lazy_from_dict", True)
-                    if _native.AVAILABLE:
-                        type.__setattr__(
-                            base, "from_dict", classmethod(_native.lazy_from_dict)
-                        )
 
         mro_config = Config()
         for base in reversed(cls.__mro__[1:]):
@@ -107,12 +100,9 @@ class DantistModel:
             d.update(c.__dict__)
         return {k: v for k, v in d.items() if not hasattr(type(v), "__get__")}
 
+    @final
     @classmethod
     def from_dict(cls, data: dict) -> Self:
-        if _native.AVAILABLE:
-            # reached only through super() from a user's from_dict
-            return _native.resolve(cls).validate(data)
-
         if not isinstance(data, dict):
             raise UnparseableError(data, cls)
 
@@ -139,9 +129,10 @@ class DantistModel:
 
         return instance
 
+    @final
     @classmethod
     def from_json(cls, data: str | bytes) -> Self:
-        if _native.AVAILABLE and not cls._custom_from_dict:
+        if _native.AVAILABLE:
             # parsed and validated in rust, without building Python dicts first
             return _native.resolve(cls).validate_json(data)
         return cls.from_dict(loads(data))
@@ -158,12 +149,12 @@ class DantistModel:
         return res
 
 
-def _has_custom_from_dict(cls: type) -> bool:
-    # The nearest from_dict in the MRO decides; the ones pydantist installs are marked False
-    for c in cls.__mro__:
-        if "from_dict" in c.__dict__:
-            return c is not DantistModel and c.__dict__.get("_custom_from_dict", True)
-    return False
+def _forbid_override(cls: type, *names: str) -> None:
+    for name in names:
+        # The nearest definition in the MRO must come from pydantist, not from the class or a mixin
+        owner = next(c for c in cls.__mro__ if name in c.__dict__)
+        if owner is cls or not issubclass(owner, DantistModel):
+            raise TypeError(f"{cls.__name__}: {name} can't be overridden")
 
 
 def _model2model(x: DantistModel, dst: type) -> DantistModel:

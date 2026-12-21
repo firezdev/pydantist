@@ -125,7 +125,7 @@ def _spec(tp: Any, config: Config) -> tuple:
             _spec(key, config),
             _spec(value, config)
         )
-    if isinstance(tp, type) and issubclass(tp, _model_base) and not tp._custom_from_dict:
+    if isinstance(tp, type) and issubclass(tp, _model_base):
         return (rs.K_MODELREF, tp.__name__, _python(tp, config), tp)
 
     # Everything else goes through the regular Python converters
@@ -177,9 +177,8 @@ def resolve(cls: Any) -> Any:
             )
         )
         type.__setattr__(cls, "_rs_validator", validator)
-        if not cls._custom_from_dict and not cls.__dict__.get("_keep_lazy_from_dict"):
-            # Later calls go straight to Rust, without a Python frame
-            type.__setattr__(cls, "from_dict", validator.validate)
+        # Later calls go straight to Rust, without a Python frame
+        type.__setattr__(cls, "from_dict", validator.validate)
     return validator
 
 
