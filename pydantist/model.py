@@ -62,7 +62,8 @@ class DantistModel:
             if (
                 default_factory is None
                 and config.auto_field_factory
-                and type(default).__hash__ is None
+                # a model instance is hashable but mutable, so it is copied as well
+                and (type(default).__hash__ is None or isinstance(default, DantistModel))
             ):
                 default_factory = partial(deepcopy, default)
 

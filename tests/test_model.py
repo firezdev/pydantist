@@ -318,6 +318,39 @@ def test_mutable_default_in_to_dict() -> None:
     assert got.to_dict() == {"tags": ["x"]}
 
 
+def test_model_default_copied_for_each_instance() -> None:
+    inits = []
+
+    class Settings(DantistModel):
+        tags: list[str]
+
+        def __init__(self) -> None:
+            inits.append(1)
+
+    class M(DantistModel):
+        settings: Settings = Settings.from_dict({"tags": []})
+
+    for a, b in zip(both(M, {}), both(M, {})):
+        assert a.settings is not b.settings
+        a.settings.tags.append("x")
+        assert b.settings.tags == []
+        assert type(b.settings) is Settings
+    assert M.settings.tags == []
+    # Copies are made without the user's __init__
+    assert inits == []
+
+
+def test_model_default_kept_with_auto_factory_off() -> None:
+    class Inner(DantistModel):
+        x: int = 0
+
+    class M(DantistModel, config=Config(auto_field_factory=False)):
+        inner: Inner = Inner.from_dict({})
+
+    for got in both(M, {}):
+        assert got.inner is M.inner
+
+
 def test_explicit_default_factory() -> None:
     calls = []
 
