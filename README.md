@@ -98,6 +98,11 @@ print(theme.overlay.a)  # 128
 
 ## Config
 
+Options come in two kinds: `Config` sets how a model (or a single field) is validated,
+and `Field` describes one field of the data.
+
+### Model config
+
 Model options are set with `Config` in the class header. A subclass inherits its parent's config and can change part of it.
 
 ```py
@@ -153,6 +158,29 @@ class User(Model):  # forbid_extra=True
 class Event(Model, config=Config(strict=True)):  # forbid_extra=True and strict=True
     kind: str
 ```
+
+### Field config
+
+`Field` goes into `A[...]` next to the field's type, and can be combined with a `Config` there:
+
+```py
+from pydantist import A, Config, DantistModel, Field
+
+
+class Post(DantistModel):
+    post_id: A[int, Field("postId")]
+    tags: A[list[str], Field(default_factory=list)]
+    views: A[int, Field("viewCount"), Config(strict=True)]
+
+
+post = Post.from_dict({"postId": 1, "viewCount": 10})
+print(post.post_id, post.tags, post.views)  # 1 [] 10
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `alias` | `None` | Key of the field in the data, the first positional argument. See [Field aliases](#field-aliases) |
+| `default_factory` | `None` | Function called for every instance when the key is missing. See [Default values](#default-values) |
 
 ## Field aliases
 
