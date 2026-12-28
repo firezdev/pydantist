@@ -38,7 +38,7 @@ print(user.active)  # False
 ## Key features
  - Set your own **`__init__`** - pydantist doesn't touch it
  - Typed containers - `list[int]` / `dict[str, float]`, nested like `list[list[int]]`
- - Strict mode, field aliases, default values and `to_dict`
+ - Strict mode, field aliases (camelCase keys in one line), default values and `to_dict`
  - Custom converters registry - you can easily add your own type
  - Lightweight and zero dependencies - the whole lib is about 11 KB
  - Optional Rust core for speed - `pydantist[rust]`
@@ -120,6 +120,7 @@ User.from_dict({"name": "Bob", "age": 30, "admin": True})  # ExtraFieldError
 | `strict_allow_subclasses` | `False` | With `strict`, also accept subclasses of the field's type, e.g. `bool` for `int` |
 | `forbid_extra` | `False` | Raise `ExtraFieldError` for keys the model doesn't have |
 | `auto_field_factory` | `True` | Give every instance its own copy of a mutable default, see [Default values](#default-values) |
+| `alias_factory` | `None` | Function that makes the data key from a field name, see [Field aliases](#field-aliases) |
 
 A single field can have its own config with `A` (short for `typing.Annotated`):
 
@@ -133,6 +134,24 @@ class Order(DantistModel):
 
 
 Order.from_dict({"id": 1, "amount": "9.99"}).amount  # 9.99
+```
+
+To share options across a project, put them in a base class and inherit your models from it:
+
+```py
+from pydantist import Config, DantistModel
+
+
+class Model(DantistModel, config=Config(forbid_extra=True)):
+    pass
+
+
+class User(Model):  # forbid_extra=True
+    name: str
+
+
+class Event(Model, config=Config(strict=True)):  # forbid_extra=True and strict=True
+    kind: str
 ```
 
 ## Field aliases
@@ -150,6 +169,24 @@ class User(DantistModel):
 user = User.from_dict({"userId": "7"})
 print(user.user_id)    # 7
 print(user.to_dict())  # {'userId': 7}
+```
+
+To build keys from all field names at once, set `alias_factory`. A function from `pydantist.alias_factories`
+(`to_camel`, `to_pascal`) or any `str -> str` function works, and an explicit `Field` alias still wins:
+
+```py
+from pydantist import A, Config, DantistModel, Field
+from pydantist.alias_factories import to_camel
+
+
+class Order(DantistModel, config=Config(alias_factory=to_camel)):
+    order_id: int
+    created_at: str
+    total: A[float, Field("sum")]
+
+
+order = Order.from_dict({"orderId": 1, "createdAt": "today", "sum": 9.99})
+print(order.to_dict())  # {'orderId': 1, 'createdAt': 'today', 'sum': 9.99}
 ```
 
 ## Default values
@@ -171,7 +208,7 @@ post = Post.from_dict({"title": "Hello"})
 print(post.draft, post.tags, post.views)  # True [] [0]
 ```
 
-Mutable defaults (`list`, `dict`, `set` and other unhashable values) are copied for every instance,
+Mutable defaults (`list`, `dict`, `set` and other unhashable values, and model instances) are copied for every instance,
 so `post.tags.append(...)` never changes another post. Turn it off with `Config(auto_field_factory=False)`.
 `Field(default_factory=...)` calls the function for every instance; linters such as ruff (`RUF012`)
 don't warn about it, unlike `tags: list[str] = []`.
