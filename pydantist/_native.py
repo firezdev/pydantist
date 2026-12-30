@@ -102,6 +102,9 @@ def _spec(tp: Any, config: Config) -> tuple:
         return (rs.K_UNION, _name(tp), None, options, exact)
 
     cls = origin or tp
+    if config.strict and cls is tuple and args:
+        # The core checks no tuple items yet; without cls even an exact tuple goes to format_value
+        return (rs.K_PYFUNC, _name(tp), None, None, _python(tp, config))
     if config.strict and isinstance(cls, type):
         # Same rules as format_value: no converters, only the value's type and list/dict items
         items: tuple = ()
