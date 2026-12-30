@@ -81,7 +81,7 @@ def _iter2tuple(x: list | tuple, dst, config: Config):
     if len(args) == 2 and args[1] is Ellipsis:
         return tuple(format_value(v, args[0], config) for v in x)
     if get_origin(dst) is None:
-        return x
+        return tuple(x)
     if len(x) != len(args):
         raise ValueError("tuple length mismatch")
     return tuple(format_value(v, t, config) for v, t in zip(x, args))
