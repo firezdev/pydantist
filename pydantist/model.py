@@ -177,4 +177,6 @@ def unformat_value(value):
         return [unformat_value(v) for v in value]
     if isinstance(value, dict):
         return {k: unformat_value(v) for k, v in value.items()}
+    if isinstance(value, tuple):
+        return tuple(unformat_value(v) for v in value)
     return value

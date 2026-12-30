@@ -123,8 +123,14 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
             raise StrictError(v, full_dst)
 
         args = get_args(full_dst)
-        if dst is list and args:
-            item_dst = args[0]
+        if dst is tuple and args and args[-1] is not Ellipsis:
+            if len(v) != len(args):
+                raise StrictError(v, full_dst)
+            for i, item_dst in zip(v, args):
+                format_value(i, item_dst, config)
+
+        elif dst in (list, tuple) and args:
+            item_dst = args[0]  # list[X] or tuple[X, ...]
             for i in v:
                 # verify every item is of destination type
                 # if i is not item_dst, format_value will fail with StrictError because config.strict is True

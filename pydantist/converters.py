@@ -2,7 +2,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from json import loads
 from math import isfinite
-from typing import Any, get_args
+from typing import Any, get_args, get_origin
 
 from pydantist.config import Config
 from pydantist.format import allow_inherit, format_value, register
@@ -75,6 +75,22 @@ def _str2dict(x: str, dst, config: Config):
     return _dict2dict(x, dst, config)
 
 
+def _tuple2tuple(x: tuple, dst, config: Config):
+    args = get_args(dst)
+
+    if len(args) == 2 and args[1] is Ellipsis:
+        return tuple(format_value(v, args[0], config) for v in x)
+    if get_origin(dst) is None:
+        return x
+    if len(x) != len(args):
+        raise ValueError("tuple length mismatch")
+    return tuple(format_value(v, t, config) for v, t in zip(x, args))
+
+
+def _list2tuple(x: list, dst, config: Config):
+    return _tuple2tuple(tuple(x), dst, config)
+
+
 def _num2bool(x: int | float):
     if x == 0:
         return False
@@ -145,8 +161,11 @@ def register_builtin_converters():
     register(float, Enum, lambda x, dst: dst(x))
 
     register(list, list, _list2list)
+    register(list, tuple, _list2tuple)
 
     register(dict, dict, _dict2dict)
+
+    register(tuple, tuple, _tuple2tuple)
 
     register(Enum, object, lambda x, dst, config: format_value(x.value, dst, config))
     allow_inherit(Enum)
