@@ -356,6 +356,71 @@ def test_tuple_to_dict_keeps_tuple() -> None:
     assert M.from_dict({"pair": [1, "a"]}).to_dict() == {"pair": (1, "a")}
 
 
+# ---------- set and frozenset ----------
+
+
+@pytest.mark.parametrize("tp", [set, frozenset])
+@pytest.mark.parametrize("value", [[1, "2", 2.0], (1, "2")])
+def test_typed_set(tp: Any, value: Any) -> None:
+    for got in both(model(tp[int]), {"v": value}):
+        assert got.v == {1, 2}
+        assert type(got.v) is tp
+
+
+@pytest.mark.parametrize("tp", [set, frozenset])
+@pytest.mark.parametrize("value", [{1, "2"}, frozenset({1, "2"})])
+def test_typed_set_from_set(tp: Any, value: Any) -> None:
+    got = parse(tp[int], value)
+    assert got == {1, 2}
+    assert type(got) is tp
+
+
+@pytest.mark.parametrize("tp", [set, frozenset])
+def test_bare_set_items_unchanged(tp: Any) -> None:
+    for got in both(model(tp), {"v": [1, "a", None, 1]}):
+        assert got.v == {1, "a", None}
+        assert type(got.v) is tp
+
+
+def test_set_converts_other_set_type() -> None:
+    assert type(parse(set, frozenset({1}))) is set
+    assert type(parse(frozenset, {1})) is frozenset
+
+
+def test_set_of_tuples() -> None:
+    for got in both(model(set[tuple[int, int]]), {"v": [["1", 2], [3, "4"], [1, 2]]}):
+        assert got.v == {(1, 2), (3, 4)}
+
+
+def test_set_bad_item() -> None:
+    for got in both(model(set[int]), {"v": [1, "x"]}):
+        assert isinstance(got, ValueError)
+
+
+def test_set_from_str_is_unparseable() -> None:
+    for got in both(model(set[str]), {"v": "abc"}):
+        assert isinstance(got, UnparseableError)
+
+
+def test_set_to_dict() -> None:
+    class M(DantistModel):
+        tags: set[str]
+        ids: frozenset[int]
+
+    got = M.from_dict({"tags": ["a"], "ids": [1]})
+    assert got.to_dict() == {"tags": {"a"}, "ids": frozenset({1})}
+    assert type(got.to_dict()["ids"]) is frozenset
+
+
+@pytest.mark.xfail(RUST, reason="the Rust core dumps only list and dict items", strict=True)
+def test_set_to_dict_is_copy() -> None:
+    class M(DantistModel):
+        tags: set[str]
+
+    got = M.from_dict({"tags": ["a"]})
+    assert got.to_dict()["tags"] is not got.tags
+
+
 # ---------- Union, Optional, Any ----------
 
 

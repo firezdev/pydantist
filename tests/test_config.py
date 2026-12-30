@@ -242,6 +242,17 @@ def test_strict_bare_tuple() -> None:
         M.from_dict({"v": [1, "a"]})
 
 
+@pytest.mark.parametrize("tp", [set, frozenset])
+def test_strict_set(tp: Any) -> None:
+    class M(DantistModel):
+        v: Strict[tp[int]]
+
+    assert M.from_dict({"v": tp({1, 2})}).v == {1, 2}
+    for value in [tp({1, "2"}), tp({True}), [1, 2], (1, 2)]:
+        with pytest.raises(StrictError):
+            M.from_dict({"v": value})
+
+
 def test_strict_error_message() -> None:
     with pytest.raises(StrictError) as exc:
         StrictAddress.from_dict({"city": "a", "zip": "1"})
