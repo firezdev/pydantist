@@ -168,11 +168,13 @@ def register_builtin_converters():
     register(list, list, _list2list)
     register(list, tuple, _iter2tuple)
     register(list, set, _iter2set)
+    register(list, frozenset, _iter2set)
 
     register(dict, dict, _dict2dict)
 
     register(tuple, tuple, _iter2tuple)
     register(tuple, set, _iter2set)
+    register(tuple, frozenset, _iter2set)
 
     register(set, set, _iter2set)
     register(set, frozenset, _iter2set)
