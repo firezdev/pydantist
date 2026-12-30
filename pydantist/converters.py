@@ -83,7 +83,7 @@ def _iter2tuple(x: list | tuple, dst, config: Config):
     if get_origin(dst) is None:
         return tuple(x)
     if len(x) != len(args):
-        raise ValueError("tuple length mismatch")
+        raise ValueError(f"tuple length mismatch: expected {len(args)}, got {len(x)}")
     return tuple(format_value(v, t, config) for v, t in zip(x, args))
 
 
