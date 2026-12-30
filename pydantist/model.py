@@ -63,7 +63,9 @@ class DantistModel:
                 default_factory is None
                 and config.auto_field_factory
                 # a model instance is hashable but mutable, so it is copied as well
-                and (type(default).__hash__ is None or isinstance(default, DantistModel))
+                and (
+                    type(default).__hash__ is None or isinstance(default, DantistModel)
+                )
             ):
                 default_factory = partial(deepcopy, default)
 
@@ -179,4 +181,6 @@ def unformat_value(value):
         return {k: unformat_value(v) for k, v in value.items()}
     if isinstance(value, tuple):
         return tuple(unformat_value(v) for v in value)
+    if isinstance(value, (set, frozenset)):
+        return type(value)(unformat_value(v) for v in value)
     return value

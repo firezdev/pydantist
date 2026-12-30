@@ -91,6 +91,15 @@ def _list2tuple(x: list, dst, config: Config):
     return _tuple2tuple(tuple(x), dst, config)
 
 
+def _iter2set(x: list | tuple | set | frozenset, dst, config: Config):
+    args = get_args(dst)
+    cls = get_origin(dst) or dst
+
+    if args:
+        return cls(format_value(v, args[0], config) for v in x)
+    return cls(x)
+
+
 def _num2bool(x: int | float):
     if x == 0:
         return False
@@ -162,10 +171,18 @@ def register_builtin_converters():
 
     register(list, list, _list2list)
     register(list, tuple, _list2tuple)
+    register(list, set, _iter2set)
 
     register(dict, dict, _dict2dict)
 
     register(tuple, tuple, _tuple2tuple)
+    register(tuple, set, _iter2set)
+
+    register(set, set, _iter2set)
+    register(set, frozenset, _iter2set)
+
+    register(frozenset, set, _iter2set)
+    register(frozenset, frozenset, _iter2set)
 
     register(Enum, object, lambda x, dst, config: format_value(x.value, dst, config))
     allow_inherit(Enum)

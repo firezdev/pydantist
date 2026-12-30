@@ -129,7 +129,7 @@ def format_value(v: Any, dst: type[T], config: Config = DEFAULT_CONFIG) -> T:
             for i, item_dst in zip(v, args):
                 format_value(i, item_dst, config)
 
-        elif dst in (list, tuple) and args:
+        elif dst in (list, tuple, set, frozenset) and args:
             item_dst = args[0]  # list[X] or tuple[X, ...]
             for i in v:
                 # verify every item is of destination type
