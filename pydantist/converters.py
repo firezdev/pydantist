@@ -75,7 +75,7 @@ def _str2dict(x: str, dst, config: Config):
     return _dict2dict(x, dst, config)
 
 
-def _tuple2tuple(x: tuple, dst, config: Config):
+def _iter2tuple(x: list | tuple, dst, config: Config):
     args = get_args(dst)
 
     if len(args) == 2 and args[1] is Ellipsis:
@@ -85,10 +85,6 @@ def _tuple2tuple(x: tuple, dst, config: Config):
     if len(x) != len(args):
         raise ValueError("tuple length mismatch")
     return tuple(format_value(v, t, config) for v, t in zip(x, args))
-
-
-def _list2tuple(x: list, dst, config: Config):
-    return _tuple2tuple(tuple(x), dst, config)
 
 
 def _iter2set(x: list | tuple | set | frozenset, dst, config: Config):
@@ -170,12 +166,12 @@ def register_builtin_converters():
     register(float, Enum, lambda x, dst: dst(x))
 
     register(list, list, _list2list)
-    register(list, tuple, _list2tuple)
+    register(list, tuple, _iter2tuple)
     register(list, set, _iter2set)
 
     register(dict, dict, _dict2dict)
 
-    register(tuple, tuple, _tuple2tuple)
+    register(tuple, tuple, _iter2tuple)
     register(tuple, set, _iter2set)
 
     register(set, set, _iter2set)
