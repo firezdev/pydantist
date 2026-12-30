@@ -213,6 +213,35 @@ def test_strict_object_accepts_anything() -> None:
         assert got.v is value and got.items[0] is value
 
 
+def test_strict_variadic_tuple() -> None:
+    class M(DantistModel):
+        v: Strict[tuple[int, ...]]
+
+    assert M.from_dict({"v": (1, 2)}).v == (1, 2)
+    for value in [(1, "2"), (1, True), [1, 2]]:
+        with pytest.raises(StrictError):
+            M.from_dict({"v": value})
+
+
+def test_strict_fixed_tuple() -> None:
+    class M(DantistModel):
+        v: Strict[tuple[int, str]]
+
+    assert M.from_dict({"v": (1, "a")}).v == (1, "a")
+    for value in [(1, 2), ("a", 1), (1, "a", 3), (1,)]:
+        with pytest.raises(StrictError):
+            M.from_dict({"v": value})
+
+
+def test_strict_bare_tuple() -> None:
+    class M(DantistModel):
+        v: Strict[tuple]
+
+    assert M.from_dict({"v": (1, "a")}).v == (1, "a")
+    with pytest.raises(StrictError):
+        M.from_dict({"v": [1, "a"]})
+
+
 def test_strict_error_message() -> None:
     with pytest.raises(StrictError) as exc:
         StrictAddress.from_dict({"city": "a", "zip": "1"})

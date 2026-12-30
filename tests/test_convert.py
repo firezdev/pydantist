@@ -5,7 +5,7 @@ from enum import Enum
 from typing import Any, Optional
 
 import pytest
-from conftest import both
+from conftest import RUST, both
 
 from pydantist import DantistModel, UnparseableError
 
@@ -281,6 +281,79 @@ def test_untyped_dict_unchanged(tp: Any) -> None:
 
 def test_dict_of_lists() -> None:
     assert parse(dict[str, list[int]], {"a": ["1", 2]}) == {"a": [1, 2]}
+
+
+# ---------- tuple ----------
+
+
+@pytest.mark.parametrize("value", [[1, "2", 3.0], (1, "2", 3.0)])
+def test_variadic_tuple(value: Any) -> None:
+    for got in both(model(tuple[int, ...]), {"v": value}):
+        assert got.v == (1, 2, 3)
+        assert type(got.v) is tuple
+
+
+def test_fixed_tuple_converts_each_position() -> None:
+    for got in both(model(tuple[int, str, float]), {"v": ["1", 2, "3.5"]}):
+        assert got.v == (1, "2", 3.5)
+
+
+@pytest.mark.parametrize("value", [[1], [1, "a", 3], []])
+def test_fixed_tuple_wrong_length(value: list) -> None:
+    for got in both(model(tuple[int, str]), {"v": value}):
+        assert isinstance(got, ValueError)
+
+
+def test_empty_tuple() -> None:
+    for got in both(model(tuple[()]), {"v": []}):
+        assert got.v == ()
+    for got in both(model(tuple[()]), {"v": [1]}):
+        assert isinstance(got, ValueError)
+
+
+def test_bare_tuple_items_unchanged() -> None:
+    for got in both(model(tuple), {"v": [1, "a", None]}):
+        assert got.v == (1, "a", None)
+    assert parse(tuple, (1, "a")) == (1, "a")
+
+
+def test_tuple_bad_item() -> None:
+    for got in both(model(tuple[int, ...]), {"v": [1, "x"]}):
+        assert isinstance(got, ValueError)
+
+
+def test_tuple_of_lists() -> None:
+    for got in both(model(tuple[list[int], ...]), {"v": [["1"], [2]]}):
+        assert got.v == ([1], [2])
+
+
+def test_tuple_of_models() -> None:
+    class Point(DantistModel):
+        x: int
+
+    for got in both(model(tuple[Point, ...]), {"v": [{"x": "1"}, {"x": 2}]}):
+        assert [type(p) for p in got.v] == [Point, Point]
+        assert [p.x for p in got.v] == [1, 2]
+
+
+@pytest.mark.xfail(RUST, reason="the Rust core dumps only list and dict items", strict=True)
+def test_tuple_of_models_to_dict() -> None:
+    class Point(DantistModel):
+        x: int
+
+    class M(DantistModel):
+        points: tuple[Point, ...]
+        pair: tuple[int, str]
+
+    got = M.from_dict({"points": [{"x": 1}], "pair": [1, "a"]})
+    assert got.to_dict() == {"points": ({"x": 1},), "pair": (1, "a")}
+
+
+def test_tuple_to_dict_keeps_tuple() -> None:
+    class M(DantistModel):
+        pair: tuple[int, str]
+
+    assert M.from_dict({"pair": [1, "a"]}).to_dict() == {"pair": (1, "a")}
 
 
 # ---------- Union, Optional, Any ----------
